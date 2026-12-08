@@ -1,1 +1,980 @@
-code
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dead Man's Trail</title>
+<style>
+*{box-sizing:border-box;user-select:none;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#0d0805;font-family:'Georgia','Palatino Linotype',serif;color:#f5e6d3}
+#gameCanvas{display:block;width:100%;height:100%;cursor:crosshair;position:fixed;inset:0;z-index:0}
+/* ===== TITLE: menu left, world rolling behind (The Hood style) ===== */
+#titleScreen{position:fixed;inset:0;z-index:900;display:flex;align-items:flex-start;justify-content:flex-start;pointer-events:none;
+background:linear-gradient(90deg,rgba(8,5,3,0.94) 0%,rgba(10,6,4,0.86) 26%,rgba(12,7,4,0.55) 44%,rgba(14,8,5,0.12) 62%,transparent 78%),radial-gradient(ellipse at 70% 30%,rgba(212,150,60,0.10),transparent 60%)}
+#titleFog{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 60% 40% at 30% 70%,rgba(200,160,110,0.09),transparent 70%);animation:fogDrift 26s ease-in-out infinite alternate}
+@keyframes fogDrift{from{transform:translateX(-30px)}to{transform:translateX(40px)}}
+.mote{position:absolute;width:3px;height:3px;border-radius:50%;background:rgba(240,215,170,0.55);box-shadow:0 0 7px rgba(220,180,110,0.6);animation:moteFloat linear infinite}
+@keyframes moteFloat{from{transform:translateY(105vh) translateX(0);opacity:0}10%{opacity:.85}to{transform:translateY(-5vh) translateX(70px);opacity:0}}
+#titleLeft{position:absolute;left:46px;top:38px;bottom:38px;display:flex;flex-direction:column;pointer-events:auto;width:452px;max-width:90vw;overflow-y:auto;scrollbar-width:thin}
+#logoRow{display:flex;align-items:center;gap:16px;margin-bottom:30px}
+#logoEmblem{width:60px;height:60px;border-radius:12px;background:linear-gradient(135deg,rgba(139,0,0,0.45),rgba(160,82,20,0.3));border:2px solid rgba(212,150,60,0.8);box-shadow:0 0 26px rgba(180,110,30,0.55),inset 0 0 14px rgba(212,150,60,0.25);display:flex;align-items:center;justify-content:center;font-size:32px;color:#f0c070;animation:emblemPulse 2.6s ease-in-out infinite}
+@keyframes emblemPulse{0%,100%{box-shadow:0 0 14px rgba(180,110,30,0.4)}50%{box-shadow:0 0 34px rgba(212,150,60,0.9)}}
+#logoText{font-size:38px;font-weight:900;letter-spacing:5px;color:#f5e6d3;text-shadow:0 2px 16px rgba(0,0,0,0.95),0 0 26px rgba(180,110,30,0.35);font-family:'Impact','Arial Black',sans-serif}
+#logoText small{display:block;font-size:10px;letter-spacing:4px;color:#d4a04a;font-weight:700;margin-top:3px}
+.menu-item{text-align:left;background:transparent;border:none;border-left:3px solid transparent;color:#d8c4a4;font-size:15px;font-weight:800;letter-spacing:3px;padding:11px 16px;cursor:pointer;transition:0.15s;text-transform:uppercase;margin-bottom:4px;border-radius:3px;font-family:'Georgia',serif}
+.menu-item:hover:not(:disabled){background:rgba(212,150,60,0.16);border-left-color:#d4a04a;color:#fff;padding-left:24px}
+.menu-item:disabled{color:#5a4a38;cursor:not-allowed}
+.menu-sub{font-size:9.5px;color:#8a7256;letter-spacing:1px;display:block;margin-top:2px;font-weight:600}
+#titleVer{margin-top:auto;font-size:9px;color:#6b5a45;letter-spacing:2px;padding-top:14px}
+/* start panel floats centered over the rolling world */
+#startRow{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);flex-direction:column;gap:11px;padding:22px;background:rgba(12,8,5,0.94);border:1px solid rgba(212,150,60,0.45);border-radius:14px;backdrop-filter:blur(12px);z-index:960;pointer-events:auto;width:372px;max-width:92vw;box-shadow:0 20px 70px rgba(0,0,0,0.9)}
+#playerNameInput{width:100%;padding:12px 14px;border-radius:10px;border:1px solid rgba(212,150,60,0.3);background:rgba(6,4,3,0.85);color:#f5e6d3;font-size:15px;outline:none;font-family:'Georgia',serif}
+#playerNameInput:focus{border-color:#d4a04a;box-shadow:0 0 12px rgba(212,150,60,0.4)}
+.gender-row{display:flex;gap:10px}
+.gender-btn{flex:1;padding:11px;border-radius:10px;border:1.5px solid rgba(212,150,60,0.25);background:rgba(26,18,12,0.7);color:#a08a6d;font-weight:800;cursor:pointer;transition:.2s;font-family:'Georgia',serif}
+.gender-btn.active{background:linear-gradient(135deg,rgba(139,0,0,0.5),rgba(160,82,20,0.5));border-color:#d4a04a;color:#fff;box-shadow:0 0 14px rgba(212,150,60,0.35)}
+#playBtn{padding:13px;border-radius:10px;border:none;background:linear-gradient(135deg,#8b0000,#b8860b);color:#fff;font-size:16px;font-weight:900;letter-spacing:3px;cursor:pointer;font-family:'Georgia',serif}
+#playBtn:hover{transform:translateY(-2px);box-shadow:0 6px 20px rgba(139,0,0,0.55)}
+/* ===== HUD ===== */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:100;display:none}
+#deadEyeOverlay{position:fixed;inset:0;pointer-events:none;z-index:50;display:none;background:radial-gradient(circle,rgba(220,60,30,0.10) 30%,rgba(30,4,2,0.62) 100%);box-shadow:inset 0 0 110px rgba(190,40,20,0.5)}
+#hurtFlash{position:fixed;inset:0;pointer-events:none;z-index:55;opacity:0;background:radial-gradient(circle,transparent 45%,rgba(150,10,10,0.72) 100%);transition:opacity 0.12s}
+#killFeed{position:fixed;left:18px;top:18px;display:flex;flex-direction:column;gap:5px;max-width:420px;pointer-events:none}
+.kill-badge{background:rgba(12,8,5,0.9);border-left:3px solid #8b0000;padding:5px 10px;border-radius:4px;font-size:12px;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,0.7);color:#f5e6d3}
+#eventLog{position:fixed;left:18px;top:120px;width:300px;max-height:230px;overflow:hidden;pointer-events:none;display:flex;flex-direction:column;gap:3px}
+.ev{background:rgba(12,8,5,0.82);border-left:2px solid #b8860b;padding:3px 8px;border-radius:3px;font-size:10.5px;color:#d8c4a4}
+#bottomLeftHud{position:fixed;left:18px;bottom:18px;width:268px;display:flex;flex-direction:column;gap:6px}
+#dialogueBox{background:rgba(12,8,5,0.9);border-left:3px solid #d4a04a;padding:8px 10px;border-radius:5px;font-size:12.5px;line-height:1.35;min-height:22px;display:none;box-shadow:0 4px 16px rgba(0,0,0,0.7);font-style:italic}
+#dialogueBox.warn{border-left-color:#8b0000;background:rgba(40,6,6,0.92)}
+#radarWrap{width:268px;height:168px;position:relative;background:#120b07;border:3px solid #6b4a2a;border-radius:5px;overflow:hidden;box-shadow:0 8px 25px rgba(0,0,0,0.8)}
+#radarWrap.wanted-flash{animation:radarFlash 0.6s infinite}
+@keyframes radarFlash{0%,49%{border-color:#8b0000;box-shadow:0 0 20px rgba(180,20,20,0.9)}50%,100%{border-color:#b8860b;box-shadow:0 0 20px rgba(184,134,11,0.9)}}
+#radarCanvas{width:100%;height:100%;display:block}
+#gpsReadout{position:absolute;left:6px;bottom:4px;font-size:10.5px;font-weight:800;color:#e0b060;text-shadow:0 1px 3px #000}
+#missionMarkerHud{position:absolute;right:6px;bottom:4px;font-size:10.5px;font-weight:800;color:#d4a04a;text-shadow:0 1px 3px #000}
+#barsRow{display:flex;gap:4px;width:100%;height:10px}
+.bar-bg{flex:1;background:rgba(12,8,5,0.9);border:1px solid rgba(212,150,60,0.3);border-radius:3px;overflow:hidden}
+.bar-fill{height:100%;width:100%;transition:width 0.08s}
+#hpBar{background:linear-gradient(90deg,#7a1010,#c0392b)}
+#staminaBar{background:linear-gradient(90deg,#6b4a1a,#d4a04a)}
+#deadEyeBar{background:linear-gradient(90deg,#3a0a0a,#8b0000)}
+#honorBar{background:linear-gradient(90deg,#1a5a2a,#4ade80);width:50%}
+#microStats{display:flex;justify-content:space-between;font-size:10px;color:#c4a882;background:rgba(12,8,5,0.8);padding:3px 7px;border-radius:3px}
+#topRightHud{position:fixed;right:20px;top:18px;display:flex;flex-direction:column;align-items:flex-end;gap:5px;text-shadow:0 2px 6px rgba(0,0,0,0.95)}
+#wantedStars{font-size:22px;letter-spacing:3px}
+.star-off{color:rgba(245,230,211,0.18)}
+.star-on{color:#d4a04a;text-shadow:0 0 10px #8b0000}
+.star-escaping{animation:starBlink 0.7s infinite}
+@keyframes starBlink{0%,100%{opacity:1}50%{opacity:0.25}}
+#wantedStatus{font-size:11px;font-weight:800;letter-spacing:1px;color:#e0b060}
+#bountyDisplay{font-size:12px;font-weight:800;color:#c0392b}
+#cashDisplay{font-size:27px;font-weight:900;color:#e8c56a;font-family:'Impact',sans-serif}
+#weaponHud{display:flex;align-items:center;gap:8px;background:rgba(12,8,5,0.8);border:1px solid rgba(212,150,60,0.28);padding:5px 11px;border-radius:6px;font-size:13.5px;font-weight:700}
+#clockWeatherHud{font-size:11.5px;color:#e8c56a;background:rgba(12,8,5,0.78);padding:3px 8px;border-radius:5px}
+#honorDisplay{font-size:11px;color:#9be08a;background:rgba(12,8,5,0.78);padding:3px 8px;border-radius:5px}
+#accuracyHint{font-size:10.5px;color:#d4a04a;background:rgba(12,8,5,0.8);padding:2px 8px;border-radius:4px}
+#missionHud{font-size:11.5px;color:#e8c56a;background:rgba(12,8,5,0.85);padding:4px 9px;border-radius:5px;display:none;font-weight:700;max-width:340px;text-align:right}
+#bottomRightHud{position:fixed;right:20px;bottom:18px;display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-shadow:0 2px 8px rgba(0,0,0,0.98)}
+#zoneName{font-size:21px;font-weight:900;font-style:italic;color:#e8c56a;letter-spacing:1.5px;text-transform:uppercase}
+#vehicleName{font-size:14px;font-weight:700;font-style:italic;color:#d4a04a}
+#vehicleExtra{font-size:11.5px;color:#e8c56a}
+#hintBar{background:rgba(12,8,5,0.82);border:1px solid rgba(212,150,60,0.25);padding:5px 10px;border-radius:5px;font-size:11px;color:#c4a882}
+#interactPrompt{position:fixed;left:50%;bottom:23%;transform:translateX(-50%);background:rgba(12,8,5,0.94);border:1px solid #d4a04a;padding:8px 16px;border-radius:8px;font-size:13.5px;font-weight:700;display:none;z-index:120;box-shadow:0 4px 18px rgba(0,0,0,0.7)}
+#centerBanner{position:fixed;left:50%;top:15%;transform:translateX(-50%);font-size:24px;font-weight:900;letter-spacing:1.5px;color:#e8c56a;text-shadow:0 3px 14px rgba(0,0,0,0.98),0 0 24px rgba(180,110,30,0.5);display:none;z-index:130;text-align:center;font-family:'Impact',serif}
+.modal-overlay{position:fixed;inset:0;z-index:400;display:none;align-items:center;justify-content:center;background:rgba(6,4,3,0.78);backdrop-filter:blur(10px)}
+.glass-panel{background:rgba(16,10,6,0.95);border:1.5px solid rgba(212,150,60,0.4);border-radius:16px;padding:20px 24px;box-shadow:0 24px 60px rgba(0,0,0,0.9);max-width:94vw;max-height:90vh;overflow-y:auto}
+.panel-title{font-size:19px;font-weight:900;color:#d4a04a;margin:0 0 10px 0;display:flex;justify-content:space-between;align-items:center;gap:14px;font-family:'Impact',serif;letter-spacing:2px}
+.btn{padding:8px 13px;border-radius:8px;border:1px solid rgba(212,150,60,0.3);background:rgba(40,26,16,0.9);color:#f5e6d3;font-weight:700;cursor:pointer;font-size:12.5px;transition:0.15s;font-family:'Georgia',serif}
+.btn:hover{background:#8b5a1a;border-color:#e8c56a}
+.btn-danger{background:rgba(120,15,15,0.8)}.btn-danger:hover{background:#8b0000}
+.btn-green{background:rgba(30,110,45,0.8)}.btn-green:hover{background:#1e7a34}
+.shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:10px;width:700px;max-width:88vw}
+.shop-item{background:rgba(30,20,12,0.85);border:1px solid rgba(212,150,60,0.22);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px;justify-content:space-between}
+#mapTooltip{position:fixed;z-index:500;pointer-events:none;display:none;background:rgba(16,10,6,0.94);border:1.5px solid #d4a04a;border-radius:9px;padding:9px 12px;font-size:12px;line-height:1.4;box-shadow:0 10px 28px rgba(0,0,0,0.85);max-width:260px}
+#bigMapCanvas{border-radius:10px;border:2px solid #8b5a1a;cursor:crosshair;background:#120b07;display:block}
+#weaponWheelOverlay{position:fixed;inset:0;z-index:350;display:none;align-items:center;justify-content:center;background:rgba(6,4,3,0.6);backdrop-filter:blur(12px)}
+#wheelContainer{position:relative;width:520px;height:520px}
+.wheel-card{position:absolute;width:114px;height:94px;margin-left:-57px;margin-top:-47px;background:rgba(22,14,9,0.9);border:2px solid rgba(212,150,60,0.3);border-radius:10px;padding:7px;text-align:center;cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;align-items:center;transition:0.12s}
+.wheel-card.active{border-color:#e8c56a;background:rgba(139,0,0,0.72);transform:scale(1.1);box-shadow:0 0 24px rgba(212,150,60,0.7)}
+.wheel-card-cat{font-size:9.5px;color:#a08a6d;text-transform:uppercase;font-weight:800}
+.wheel-card-name{font-size:11.5px;font-weight:800;line-height:1.15}
+.wheel-card-ammo{font-size:11px;color:#e8c56a;font-weight:700}
+#wheelCenterInfo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:200px;text-align:center;pointer-events:none;background:rgba(12,8,5,0.92);border-radius:10px;padding:12px;border:1px solid rgba(212,150,60,0.3)}
+#wheelAmmoBarBg{width:100%;height:6px;background:rgba(255,255,255,0.14);border-radius:3px;margin:6px 0;overflow:hidden}
+#wheelAmmoBarFill{height:100%;width:100%;background:#8b0000}
+#phoneFrame{width:345px;border-radius:26px;padding:18px 16px;background:linear-gradient(180deg,#2a1a10,#1a1008);border:3px solid #8b5a1a;box-shadow:0 24px 60px #000}
+.phone-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}
+.cheat-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;width:560px;max-width:88vw}
+.slider-row{display:flex;align-items:center;gap:12px;margin:8px 0;font-size:12.5px}
+.slider-row input{flex:1}
+#galleryList{font-size:11.5px;line-height:1.65;color:#d8c4a4;columns:2;max-width:760px}
+#wastedScreen{position:fixed;inset:0;z-index:800;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:rgba(28,4,4,0.8);backdrop-filter:grayscale(75%) blur(4px)}
+#wastedTitle{font-size:88px;font-weight:900;color:#8b0000;letter-spacing:9px;text-shadow:0 0 34px #000,0 0 20px #4a0404;font-family:'Impact',serif}
+#wastedDetail{font-size:19px;font-weight:700;text-shadow:0 2px 8px #000;text-align:center}
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<div id="titleScreen"><div id="titleFog"></div>
+<div id="titleLeft">
+<div id="logoRow"><div id="logoEmblem">🤠</div><div id="logoText">DEAD MAN'S TRAIL<small>OPEN FRONTIER OUTLAW SANDBOX</small></div></div>
+<button class="menu-item" id="miPlay">Play Single Player<span class="menu-sub">Fresh start — enter name & gender</span></button>
+<button class="menu-item" id="miContinue">Continue / Load Game<span class="menu-sub" id="miContSub">No save data found</span></button>
+<button class="menu-item" id="miOptions">Options<span class="menu-sub">Volume • Voices • Controls</span></button>
+<button class="menu-item" id="miGallery">Extras / Gallery<span class="menu-sub">Stables • Gangs • Lawmen • Civilians • Stats</span></button>
+<button class="menu-item" id="miLore">Frontier Lore<span class="menu-sub">Towns • Outfits • Events • Animations</span></button>
+<button class="menu-item" id="miQuit">Quit / Reset Save<span class="menu-sub">Wipe dead_mans_trail_save_v1</span></button>
+<div id="titleVer">v3.0 • 60FPS • LOCAL SAVE: dead_mans_trail_save_v1</div>
+</div></div>
+<div id="startRow">
+<input id="playerNameInput" type="text" maxlength="18" placeholder="Enter Your Name" />
+<div class="gender-row"><button id="genderMaleBtn" class="gender-btn active" type="button">COWBOY</button><button id="genderFemaleBtn" class="gender-btn" type="button">COWGIRL</button></div>
+<button id="playBtn" type="button">▶ SADDLE UP</button>
+<button class="btn" type="button" id="cancelBtn">✕ CANCEL</button>
+</div>
+<div id="deadEyeOverlay"></div><div id="hurtFlash"></div>
+<div id="interactPrompt"></div><div id="centerBanner"></div><div id="mapTooltip"></div>
+<div id="hud">
+<div id="killFeed"></div><div id="eventLog"></div>
+<div id="bottomLeftHud">
+<div id="dialogueBox"></div>
+<div id="radarWrap"><canvas id="radarCanvas" width="268" height="168"></canvas><div id="gpsReadout"></div><div id="missionMarkerHud"></div></div>
+<div id="barsRow"><div class="bar-bg"><div id="hpBar" class="bar-fill"></div></div><div class="bar-bg"><div id="staminaBar" class="bar-fill"></div></div><div class="bar-bg"><div id="deadEyeBar" class="bar-fill"></div></div><div class="bar-bg"><div id="honorBar" class="bar-fill"></div></div></div>
+<div id="microStats"><span id="staminaStat">STM 100%</span><span id="hungerStat">FOOD 100%</span><span id="thirstStat">DRINK 100%</span><span id="bleedStat" style="color:#4ade80">OK</span></div>
+</div>
+<div id="topRightHud">
+<div id="wantedStars"><span class="star-off">★</span><span class="star-off">★</span><span class="star-off">★</span><span class="star-off">★</span><span class="star-off">★</span></div>
+<div id="wantedStatus"></div><div id="bountyDisplay">BOUNTY $0</div><div id="cashDisplay">$500</div>
+<div id="weaponHud"><span id="weaponIcon">🔫</span><span id="weaponNameHud">Cattleman Revolver</span><span id="ammoText">6 | 48</span></div>
+<div id="honorDisplay">HONOR: NEUTRAL</div>
+<div id="accuracyHint">65% BASE ACCURACY • [T/Mid] DEAD EYE 98% + LIMB LOCK</div>
+<div id="clockWeatherHud">12:00 • CLEAR SKIES</div>
+<div id="missionHud"></div>
+</div>
+<div id="bottomRightHud">
+<div id="zoneName">VALENTINE</div>
+<div id="vehicleName"></div><div id="vehicleExtra"></div>
+<div id="hintBar">[Hold K] Controls  [M] Map  [P] Satchel  [I] Food  [V] Voice</div>
+</div>
+</div>
+<div id="weaponWheelOverlay"><div id="wheelContainer">
+<div id="wheelCenterInfo"><div id="wheelCatLabel" style="font-size:11px;color:#d4a04a;font-weight:800;">SIDEARMS</div><div id="wheelWeaponLabel" style="font-size:16px;font-weight:900;margin:4px 0 2px 0;">Cattleman Revolver</div><div id="wheelAmmoBarBg"><div id="wheelAmmoBarFill"></div></div><div id="wheelHintLabel" style="font-size:11px;color:#a08a6d;">Scroll: Cycle Category<br>Active Guns: 1 / 6</div></div>
+</div></div>
+<div id="mapModal" class="modal-overlay"><div class="glass-panel">
+<div class="panel-title"><span>FRONTIER MAP — Hover to Inspect • Click to Set A* Route • Wheel Zoom / Drag Pan</span><div style="display:flex;gap:8px;"><button class="btn" onclick="clearGpsWaypoint()">CLEAR GPS</button><button class="btn" onclick="closeAllModals()">CLOSE [M]</button></div></div>
+<canvas id="bigMapCanvas" width="780" height="580"></canvas>
+<div style="display:flex;gap:13px;margin-top:8px;font-size:11.5px;color:#d8c4a4;flex-wrap:wrap;"><span>🟡 You</span><span style="color:#5aa0e0;">🔵 Lawmen</span><span style="color:#e8c56a;">🟠 Gang (Ally)</span><span style="color:#e05a5a;">🔴 O'Driscolls</span><span style="color:#7ad48a;">🟢 Lemoyne</span><span style="color:#c084fc;">🟣 Del Lobo</span><span style="color:#e8c56a;">★ Towns/POIs</span><span style="color:#d4a04a;">━━ A* Route</span><span style="color:#8b0000;">▲ Mission</span></div>
+</div></div>
+<div id="phoneModal" class="modal-overlay"><div id="phoneFrame">
+<div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#a08a6d;margin-bottom:8px;"><span id="phoneClock">12:00</span><span>WESTERN UNION</span></div>
+<div style="text-align:center;font-weight:900;font-size:17px;color:#d4a04a;">FIELD TELEGRAM</div>
+<div class="phone-grid">
+<button class="btn btn-green" onclick="callGangBackup()">🐎 Gang Riders<br><small>Call the posse</small></button>
+<button class="btn" onclick="summonHorse()">🎵 Whistle Horse<br><small>Auto-come to you</small></button>
+<button class="btn" onclick="takePhoto()">📷 Photograph<br><small>NPC reactions</small></button>
+<button class="btn" onclick="callAlliesToHorse()">🔊 Rally Gang<br><small>Follow / ride along</small></button>
+<button class="btn" onclick="startBountyContract()">🎯 Bounty Job<br><small>Deliver a outlaw</small></button>
+<button class="btn" onclick="toggleVoiceMute()">🗣 Voice: <span id="phoneVoiceState">ON</span></button>
+<button class="btn" style="background:rgba(139,0,0,0.7);" onclick="openMissionsApp()">📜 Missions<br><small>0 / 100 Done</small></button>
+<button class="btn btn-green" onclick="saveGame();closeAllModals()">💾 Save Game<br><small>localStorage</small></button>
+</div>
+<div id="phoneMsg" style="margin-top:12px;font-size:11.5px;color:#e8c56a;min-height:18px;text-align:center;"></div>
+<button class="btn btn-danger" style="width:100%;margin-top:10px;" onclick="closeAllModals()">CLOSE [P]</button>
+</div></div>
+<div id="missionsModal" class="modal-overlay"><div class="glass-panel" style="width:600px;">
+<div class="panel-title"><span>OUTLAW CONTRACTS — <span id="missionsCount">0/100</span></span><button class="btn" onclick="closeAllModals()">CLOSE</button></div>
+<div id="missionsList" style="display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow-y:auto;"></div>
+</div></div>
+<div id="inventoryModal" class="modal-overlay"><div class="glass-panel" style="width:500px;">
+<div class="panel-title"><span>PROVISIONS & MEDICINE</span><button class="btn" onclick="closeAllModals()">CLOSE [I]</button></div>
+<div id="inventoryList" class="shop-grid" style="width:100%;grid-template-columns:1fr 1fr;"></div>
+</div></div>
+<div id="shopModal" class="modal-overlay"><div class="glass-panel">
+<div class="panel-title"><span id="shopTitle">SALOON</span><button class="btn" onclick="closeAllModals()">EXIT [E/ESC]</button></div>
+<div id="shopSubtitle" style="font-size:12.5px;color:#a08a6d;margin-bottom:10px;"></div>
+<div id="shopGrid" class="shop-grid"></div>
+</div></div>
+<div id="controlsModal" class="modal-overlay"><div class="glass-panel" style="width:740px;">
+<div class="panel-title"><span>DEAD MAN'S TRAIL — CONTROLS (HOLD K)</span><button class="btn" onclick="closeAllModals()">CLOSE</button></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12px;line-height:1.55;color:#f5e6d3;">
+<div><b>W A S D</b>: 8-Way Walk / Ride / Steer<br><b>Shift</b>: Run / Gallop / Spurt<br><b>Ctrl / Right-Click / Alt</b>: Aim (tight spread + laser dot)<br><b>Left-Click / Space</b>: Shoot / Melee / Lasso / Throw<br><b>Hold T or Middle-Click</b>: DEAD EYE — slow-mo, red tint, camera pulls to crosshair, marks limbs/organs<br><b>Hold Tab or 1 + Wheel</b>: Gun Belt Wheel<br><b>R</b>: Reload / Unjam • <b>G</b>: Drop Gun (6 max)<br><b>B</b>: Bandage • <b>C</b>: Crouch / Pet Dog / Dismount<br><b>Space</b>: Jump / Mount / Swim Stroke</div>
+<div><b>E</b>: Talk / Rob / Duel / Hostage / Enter Building / Shop / Vault / Jail / Church / Saloon / Hunt / Harvest / Lasso Cattle / Save / Defuse<br><b>F</b>: Dismount • <b>Q</b>: Whistle Horse / Wagon Brake<br><b>H</b>: Grab / Release Hostage<br><b>K</b>: Demand Ransom (20s cooldown, max 3)<br><b>I</b>: Provisions • <b>P</b>: Telegram • <b>M</b>: Map • <b>V</b>: Voice<br><b>Ctrl+U</b>: Cheat Terminal (pauses time)<br><b>ESC</b>: Close menus<br><b>Hostages:</b> lawmen may shoot them, they may fight back or play dead!</div></div>
+</div></div>
+<div id="cheatModal" class="modal-overlay"><div class="glass-panel" style="border-color:#8b0000;">
+<div class="panel-title"><span style="color:#e8c56a;">⚡ OUTLAW CHEAT TERMINAL (Ctrl+U)</span><button class="btn btn-danger" onclick="closeAllModals()">✕</button></div>
+<div class="cheat-grid">
+<button class="btn btn-green" onclick="cheatSpawn100Gang()">+100 Gang Members</button>
+<button class="btn btn-green" onclick="cheatSpawn10Horses()">Spawn 10 Wild Horses</button>
+<button class="btn" onclick="cheatToggleInfiniteFocus()">Infinite Dead Eye: <span id="chFocus">OFF</span></button>
+<button class="btn" onclick="cheatToggleGod()">God Mode / Inf Ammo: <span id="chGod">OFF</span></button>
+<button class="btn btn-green" onclick="cheatAllWeaponsCash()">All Weapons + $100,000</button>
+<button class="btn btn-danger" onclick="cheatCycleWanted()">Clear / Max 5-Star Bounty</button>
+<button class="btn" onclick="cheatSpawnVehicles()">Spawn Stagecoach / Steamboat</button>
+<button class="btn" onclick="cheatToggleSpeed()">Super Speed: <span id="chSpeed">OFF</span></button>
+<button class="btn" onclick="cheatToggleDayNight()">Cycle Day / Dusk / Night</button>
+<button class="btn" onclick="cheatToggleWeather()">Toggle Dust Storm / Rain / Snow</button>
+<button class="btn" onclick="cheatSpawnTrain()">Stop the Train (Robbery)</button>
+<button class="btn" onclick="cheatMaxHonor()">Set Honor: High / Low</button>
+</div></div></div>
+<div id="optionsModal" class="modal-overlay"><div class="glass-panel" style="width:470px;">
+<div class="panel-title"><span>OPTIONS</span><button class="btn" onclick="closeAllModals()">CLOSE</button></div>
+<div class="slider-row">Master <input id="optMaster" type="range" min="0" max="100" value="55"><span id="optMasterV">55</span></div>
+<div class="slider-row">SFX <input id="optSfx" type="range" min="0" max="100" value="80"><span id="optSfxV">80</span></div>
+<div class="slider-row">Voice <input id="optVoice" type="range" min="0" max="100" value="95"><span id="optVoiceV">95</span></div>
+<button class="btn" id="optVoiceToggle" style="width:100%;margin-top:8px;">Spoken Voices: ON</button>
+</div></div>
+<div id="galleryModal" class="modal-overlay"><div class="glass-panel" style="width:800px;">
+<div class="panel-title"><span>EXTRAS / GALLERY</span><button class="btn" onclick="closeAllModals()">CLOSE</button></div>
+<div id="galleryTabs" style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;"><button class="btn" data-tab="veh">Stables</button><button class="btn" data-tab="gang">Outfits</button><button class="btn" data-tab="cop">Lawmen</button><button class="btn" data-tab="civ">Civilians</button><button class="btn" data-tab="anim">Animations</button><button class="btn" data-tab="stats">Stats</button></div>
+<div id="galleryList"></div>
+</div></div>
+<div id="loreModal" class="modal-overlay"><div class="glass-panel" style="width:820px;">
+<div class="panel-title"><span>FRONTIER LORE</span><button class="btn" onclick="closeAllModals()">CLOSE</button></div>
+<div id="loreList" style="font-size:12px;line-height:1.7;color:#d8c4a4;columns:2;max-width:780px;"></div>
+</div></div>
+<div id="wastedScreen"><div id="wastedTitle">DEADEYE</div><div id="wastedDetail">Killed by Unknown</div><button class="btn btn-green" style="font-size:16px;padding:12px 26px;" onclick="respawnAtCamp()">RIDE TO NEAREST DOCTOR (-$80)</button></div>
+<script>
+(()=>{
+'use strict';
+/* ============================================================
+   1. NAMES, WEAPONS, HORSES, VEHICLES, ORGANS, FACTIONS, TOWNS
+   ============================================================ */
+const MF=['Arthur','John','Dutch','Micah','Bill','Javier','Charles','Sean','Lenny','Kieran','Hosea','Uncle','Trelawney','Sadie','Abigail','Mary-Beth','Karen','Tilly','Leopold','Reverend','Swanson','O\'Driscoll','Colm','Cletus','Joe','Orville','Archibald','Cyrus','Flaco','Rains','Monroe','Bronte','Wolfram','Quint','Buck','Cass','Elmer','Roy','Wade','Zeke','Amos','Beau','Clay','Dale','Earl','Ford','Gus','Hank','Ike','Jed','Kirk','Lee','Mack','Ned','Otis','Pete','Quincy','Rusty','Seth','Truman','Vernon','Walt','Wyatt','Yancey','Zeb','Boone','Cade','Dalton','Emmett','Frank','Gil','Harlan','Ivan','Jonas','Kit','Logan','Morgan','Nate','Oscar','Pike','Quinn','Rafe','Silas','Thad','Ulysses','Vaughn','Wes','Xander','Yates'];
+const FF=['Sadie','Abigail','Mary-Beth','Karen','Tilly','Molly','Agnes','Bessie','Catherine','Daisy','Eleanor','Florence','Greta','Hattie','Irene','Josephine','Katherine','Lillian','Margaret','Nellie','Ophelia','Pearl','Rose','Sophia','Theresa','Victoria','Wilhelmina','Yolanda','Zelda','Ada','Beatrix','Clara','Dorothea','Edith','Frances','Georgina','Harriet','Ingrid','Judith','Loretta','Matilda','Nora','Ottilie','Prudence','Quinta','Rosalind','Salome','Tabitha','Ursula','Verity','Winifred','Xena','Yvonne','Zinnia','Bonnie','Clementine','Delilah','Estelle','Felicity','Genevieve','Hazel','Isabelle','Jolene','Kitty','Lucille','Mae','Opal','Penny','Ruth','Sally','Trixie','Vera','Wanda'];
+const LN=['Morgan','Van der Linde','Marston','Williamson','O\'Driscoll','Braithwaite','Pearson','Adler','Gray','MacGuire','Saint','Cornwall','Grey','Milton','Favours','Wintrops','Lark','Ashby','Holloway','Stone','Creek','Prairie','Mesa','Canyon','Ridge','Dust','Gold','Silver','Iron','Copper','Timber','Sage','Cactus','Tumbleweed','Buffalo','Elk','Deer','Wolf','Bear','Cougar','Falcon','Hawk','Raven','Crow','Vulture','Coyote','Rattler','Gila','Mustang','Appaloosa','Paint','Roan','Buckskin','Bay','Chestnut','Palomino','Dun','Palmer','Reyes','Vargas','Mendoza','Castillo','Fuentes','Delgado','Ibarra','Carrillo','Ortega','Salazar','Quintero','Montoya','Valdez','Aguilar','Medina','Cortez','Rios','Nieves','Serrano','Leclerc','Beaumont','Fontenette','Delaunay','Marchand','Rousseau','Lavigne','Boudreaux','Thibodaux','Arceneaux','Hebert','Guidry','Prejean','Mouton','Richard','Landry','Broussard','Rott','Kowalski','Novak','Svoboda','Dvorak','Horak','Marek','Zeleny','Kral','Brennan','Sullivan','Murphy','Kelly','Walsh','Byrne','Doyle','Flanagan','Gallagher','McAllister','Fitzgerald','Whitmore','Kingsbury','Ainsworth','Thornbury','Blackwood','Hartwell','Wentworth','Ashford','Cavendish','Pemberton','Sinclair','Ravenswood','Stanhope','Westbrook','Fairbanks','Underwood','Hunnington','Radcliff','Winslow','Carrington','Bedlington','Hollingsworth','Middleton','Northington','Southgate','Eastwood','Westbrook','Langford','Crowford','Goldwater','Silverton','Ironside','Copperfield','Timberlake','Prairie','Windward','Stormont','Rainwater','Snowfield','Frost','Ember','Blaze','Smoke','Dust','Ash','Cinder','Flint','Spark','Tinder','Kindling'];
+function genName(g){const A=g==='Female'?FF:MF;return A[Math.floor(Math.random()*A.length)]+' '+LN[Math.floor(Math.random()*LN.length)];}
+const WEAPON_CATS=['Melee','Sidearms','Repeaters','Shotguns','Rifles','Bows','Explosives','Heavy'];
+const WEAPONS=[
+{id:'fists',name:'Bare Knuckles',cat:0,price:0,dmg:20,range:44,rate:0.42,mag:0,res:0,melee:true,blunt:true,weight:0,gun:false,color:'#d4a373',icon:'👊'},
+{id:'knife',name:'Hunting Knife',cat:0,price:60,dmg:48,range:46,rate:0.34,mag:0,res:0,melee:true,blunt:false,weight:0.02,gun:false,color:'#cbd5e1',icon:'🔪'},
+{id:'bowie',name:'Bowie Knife',cat:0,price:120,dmg:62,range:48,rate:0.36,mag:0,res:0,melee:true,blunt:false,weight:0.03,gun:false,color:'#e2e8f0',icon:'🗡️'},
+{id:'tomahawk',name:'Tomahawk',cat:0,price:90,dmg:66,range:52,rate:0.5,mag:0,res:0,melee:true,blunt:true,weight:0.05,gun:false,color:'#a16207',icon:'🪓'},
+{id:'hatchet',name:'Hatchet',cat:0,price:110,dmg:70,range:52,rate:0.52,mag:0,res:0,melee:true,blunt:true,weight:0.05,gun:false,color:'#94a3b8',icon:'🪓'},
+{id:'machete',name:'Machete',cat:0,price:140,dmg:74,range:58,rate:0.48,mag:0,res:0,melee:true,blunt:false,weight:0.06,gun:false,color:'#94a3b8',icon:'🔪'},
+{id:'sabre',name:'Cavalry Sabre',cat:0,price:320,dmg:92,range:68,rate:0.44,mag:0,res:0,melee:true,blunt:false,weight:0.07,gun:false,color:'#f8fafc',icon:'⚔️'},
+{id:'lasso',name:'Lasso',cat:0,price:40,dmg:8,range:210,rate:1.1,mag:0,res:0,melee:false,blunt:true,weight:0.03,gun:false,lasso:true,color:'#c9a06a',icon:'🪢'},
+{id:'whip',name:'Bullwhip',cat:0,price:70,dmg:34,range:150,rate:0.7,mag:0,res:0,melee:true,blunt:true,weight:0.03,gun:false,color:'#3f2a14',icon:'➰'},
+{id:'cattleman',name:'Cattleman Revolver',cat:1,price:0,dmg:32,range:700,rate:0.26,mag:6,res:48,spread:0.30,pellets:1,weight:0.04,gun:true,heavyHead:true,color:'#8b5a1a',icon:'🔫'},
+{id:'schofield',name:'Schofield Revolver',cat:1,price:220,dmg:42,range:760,rate:0.30,mag:6,res:48,spread:0.26,pellets:1,weight:0.05,gun:true,heavyHead:true,color:'#6b7280',icon:'🔫'},
+{id:'doubleaction',name:'Double-Action Revolver',cat:1,price:340,dmg:38,range:740,rate:0.20,mag:8,res:64,spread:0.28,pellets:1,weight:0.05,gun:true,heavyHead:true,color:'#4b5563',icon:'🔫'},
+{id:'mauser',name:'Mauser Pistol',cat:1,price:520,dmg:30,range:720,rate:0.10,mag:10,res:90,auto:true,spread:0.34,pellets:1,weight:0.05,gun:true,heavyHead:false,color:'#1f2937',icon:'🔫'},
+{id:'semiauto',name:'Semi-Auto Pistol',cat:1,price:680,dmg:34,range:760,rate:0.12,mag:8,res:80,auto:true,spread:0.30,pellets:1,weight:0.05,gun:true,heavyHead:false,color:'#374151',icon:'🔫'},
+{id:'scoprevolver',name:'Long-Rose Revolver',cat:1,price:420,dmg:46,range:860,rate:0.34,mag:6,res:42,spread:0.22,pellets:1,weight:0.06,gun:true,heavyHead:true,color:'#7c5a2a',icon:'🔫'},
+{id:'lancaster',name:'Lancaster Repeater',cat:2,price:560,dmg:40,range:960,rate:0.34,mag:12,res:96,spread:0.24,pellets:1,weight:0.10,gun:true,heavyHead:true,limbDetonate:true,color:'#6b4423',icon:'🪖'},
+{id:'henry',name:'Henry Repeater',cat:2,price:720,dmg:44,range:1000,rate:0.36,mag:14,res:112,spread:0.22,pellets:1,weight:0.11,gun:true,heavyHead:true,limbDetonate:true,color:'#8b5a1a',icon:'🪖'},
+{id:'carbine',name:'Carbine Repeater',cat:2,price:980,dmg:48,range:1080,rate:0.28,mag:12,res:120,auto:true,spread:0.22,pellets:1,weight:0.12,gun:true,heavyHead:true,limbDetonate:true,color:'#374151',icon:'🪖'},
+{id:'sawedoff',name:'Sawed-Off Shotgun',cat:3,price:380,dmg:24,range:400,rate:0.66,mag:2,res:24,spread:0.38,pellets:9,weight:0.09,gun:true,heavyHead:true,limbDetonate:true,color:'#78350f',icon:'💥'},
+{id:'pumpshotgun',name:'Pump Shotgun',cat:3,price:900,dmg:26,range:470,rate:0.78,mag:7,res:42,spread:0.32,pellets:9,weight:0.12,gun:true,heavyHead:true,limbDetonate:true,color:'#4b5563',icon:'💥'},
+{id:'doublebarrel',name:'Double-Barrel Shotgun',cat:3,price:640,dmg:30,range:420,rate:0.85,mag:2,res:20,spread:0.36,pellets:11,weight:0.11,gun:true,heavyHead:true,limbDetonate:true,color:'#8b5a1a',icon:'💥'},
+{id:'autoshotgun',name:'Repeating Shotgun',cat:3,price:1500,dmg:23,range:460,rate:0.28,mag:10,res:70,auto:true,spread:0.34,pellets:8,weight:0.14,gun:true,heavyHead:true,limbDetonate:true,color:'#1f2937',icon:'💥'},
+{id:'rollingblock',name:'Rolling Block Rifle',cat:4,price:1200,dmg:96,range:1400,rate:1.15,mag:1,res:24,spread:0.18,pellets:1,weight:0.16,gun:true,scope:true,heavyHead:true,limbDetonate:true,color:'#6b4423',icon:'🎯'},
+{id:'varmint',name:'Varmint Rifle',cat:4,price:420,dmg:26,range:820,rate:0.22,mag:10,res:100,spread:0.18,pellets:1,weight:0.08,gun:true,heavyHead:false,color:'#8b7355',icon:'🎯'},
+{id:'buffalo',name:'Buffalo Rifle',cat:4,price:1600,dmg:120,range:1500,rate:1.3,mag:5,res:30,spread:0.16,pellets:1,weight:0.17,gun:true,scope:true,heavyHead:true,limbDetonate:true,color:'#4b5563',icon:'🎯'},
+{id:'sniper',name:'Carcano Sniper Rifle',cat:4,price:2200,dmg:160,range:1900,rate:1.45,mag:6,res:36,spread:0.12,pellets:1,weight:0.18,gun:true,scope:true,heavyHead:true,limbDetonate:true,color:'#1f2937',icon:'🎯'},
+{id:'bow',name:'War Bow',cat:5,price:180,dmg:70,range:900,rate:0.9,mag:1,res:20,spread:0.10,pellets:1,weight:0.05,gun:true,heavyHead:true,arrow:true,color:'#6b4423',icon:'🏹'},
+{id:'dynamite',name:'Dynamite Stick',cat:6,price:90,dmg:200,range:420,rate:0.9,mag:1,res:8,throwable:true,weight:0.03,gun:false,color:'#8b0000',icon:'🧨'},
+{id:'molotov',name:'Fire Bottle',cat:6,price:70,dmg:96,range:400,rate:0.85,mag:1,res:6,throwable:true,weight:0.02,gun:false,color:'#d97706',icon:'🔥'},
+{id:'throwknife',name:'Throwing Knife',cat:6,price:50,dmg:64,range:360,rate:0.55,mag:1,res:12,throwable:true,weight:0.02,gun:false,color:'#cbd5e1',icon:'🗡️'},
+{id:'gatling',name:'Gatling Gun',cat:7,price:4500,dmg:34,range:1150,rate:0.055,mag:120,res:480,auto:true,spread:0.36,pellets:1,weight:0.28,gun:true,heavyHead:true,limbDetonate:true,color:'#1f2937',icon:'🔥'}];
+const WEAPON_BY_ID=Object.fromEntries(WEAPONS.map(w=>[w.id,w]));
+const HORSE_DEFS=[
+{id:'mustang',name:'Wild Mustang',cls:'Range Horse',maxSpd:520,accel:340,turn:2.7,hp:120,color:'#8b5a1a',mane:'#3f2a14',price:600},
+{id:'arabian',name:'White Arabian',cls:'Noble Steed',maxSpd:660,accel:420,turn:3.1,hp:110,color:'#f5f5dc',mane:'#e8e8d8',price:2200},
+{id:'thoroughbred',name:'Thoroughbred',cls:'Race Horse',maxSpd:700,accel:460,turn:2.9,hp:100,color:'#2f1a0f',mane:'#1a0f08',price:1800},
+{id:'appaloosa',name:'Appaloosa',cls:'War Horse',maxSpd:600,accel:380,turn:2.8,hp:130,color:'#d8d0c0',mane:'#4a3a2a',price:1400},
+{id:'paint',name:'Paint Horse',cls:'Ranch Horse',maxSpd:580,accel:370,turn:2.7,hp:140,color:'#a0522d',mane:'#f5f5dc',price:1000},
+{id:'quarter',name:'Quarter Horse',cls:'Cow Horse',maxSpd:560,accel:400,turn:3.0,hp:135,color:'#6b4423',mane:'#3f2a14',price:900},
+{id:'foxtrotter',name:'Missouri Foxtrotter',cls:'Trail Horse',maxSpd:620,accel:390,turn:2.6,hp:125,color:'#d2b48c',mane:'#8b7355',price:1600},
+{id:'turkoman',name:'Turkoman',cls:'Exotic',maxSpd:680,accel:440,turn:2.9,hp:115,color:'#cd853f',mane:'#8b4513',price:2600},
+{id:'andalusian',name:'Andalusian',cls:'Carriage',maxSpd:570,accel:360,turn:2.5,hp:150,color:'#6b7280',mane:'#d1d5db',price:1300},
+{id:'shire',name:'Shire Draft',cls:'Heavy Draft',maxSpd:420,accel:260,turn:1.9,hp:220,color:'#78350f',mane:'#f5f5dc',price:1100},
+{id:'clydesdale',name:'Clydesdale',cls:'Wagon Horse',maxSpd:440,accel:280,turn:2.0,hp:230,color:'#b45309',mane:'#e5e7eb',price:1200},
+{id:'mule',name:'Pack Mule',cls:'Pack Animal',maxSpd:400,accel:250,turn:2.2,hp:180,color:'#a8a29e',mane:'#44403c',price:400},
+{id:'donkey',name:'Burro',cls:'Pack Animal',maxSpd:340,accel:220,turn:2.4,hp:150,color:'#9ca3af',mane:'#374151',price:200},
+{id:'blackstallion',name:'Black Stallion',cls:'Outlaw Mount',maxSpd:690,accel:450,turn:3.0,hp:125,color:'#111827',mane:'#0b0b0b',price:3000}];
+const VEHICLE_DEFS=[
+{id:'wagon',name:'Covered Wagon',cls:'Pioneer',maxSpd:300,accel:200,turn:1.8,w:44,l:96,seats:4,kind:'wagon',color:'#e8dcc8',price:900},
+{id:'cart',name:'Farm Cart',cls:'Utility',maxSpd:260,accel:180,turn:2.0,w:36,l:70,seats:2,kind:'wagon',color:'#8b5a1a',price:400},
+{id:'carriage',name:'Fine Carriage',cls:'City',maxSpd:340,accel:220,turn:2.1,w:40,l:82,seats:4,kind:'wagon',color:'#1f2937',price:1500},
+{id:'stagecoach',name:'Stagecoach',cls:'Passenger',maxSpd:420,accel:280,turn:2.2,w:44,l:92,seats:6,kind:'stage',color:'#b45309',price:2000},
+{id:'buckboard',name:'Buckboard',cls:'Open',maxSpd:360,accel:250,turn:2.4,w:38,l:78,seats:4,kind:'wagon',color:'#78350f',price:700},
+{id:'chuckwagon',name:'Chuck Wagon',cls:'Cattle Drive',maxSpd:280,accel:190,turn:1.7,w:48,l:104,seats:4,kind:'wagon',color:'#a16207',price:1200},
+{id:'ambulancewagon',name:'Medical Wagon',cls:'EMS',maxSpd:380,accel:250,turn:2.1,w:42,l:88,seats:3,kind:'wagon',siren:true,color:'#f8fafc',price:1600},
+{id:'prisonwagon',name:'Prison Wagon',cls:'Law Enforcement',maxSpd:400,accel:260,turn:2.0,w:44,l:90,seats:4,kind:'wagon',siren:true,copCar:true,color:'#374151',price:1800},
+{id:'rowboat',name:'Rowboat',cls:'River',maxSpd:300,accel:240,turn:2.6,w:26,l:60,seats:2,kind:'boat',color:'#8b5a1a',price:300},
+{id:'canoe',name:'Birch Canoe',cls:'River',maxSpd:280,accel:230,turn:2.9,w:20,l:56,seats:2,kind:'boat',color:'#44403c',price:200},
+{id:'steamboat',name:'River Steamboat',cls:'Paddle Steamer',maxSpd:340,accel:180,turn:1.3,w:76,l:200,seats:10,kind:'boat',color:'#f5f5dc',price:6000},
+{id:'raft',name:'Log Raft',cls:'River',maxSpd:180,accel:120,turn:1.6,w:44,l:60,seats:4,kind:'boat',color:'#6b4423',price:100}];
+const VEHICLE_BY_ID=Object.fromEntries(VEHICLE_DEFS.map(v=>[v.id,v]));
+const STABLES=[['Range & Wild Horses',['mustang','quarter','paint','mule']],['Noble & Exotic Stock',['arabian','turkoman','blackstallion','andalusian']],['Race & Trail Mounts',['thoroughbred','foxtrotter','appaloosa','mustang']],['Draft & Wagon Teams',['shire','clydesdale','mule','donkey']],['Outfit Rider Horse',['quarter','appaloosa','paint','mustang']],['Carriage & Livery',['andalusian','shire','clydesdale','thoroughbred']]];
+const ORGAN_LIST=[
+{id:'brain_frontal',name:'Frontal Lobe',zone:'head',dmgMult:4.8,faint:100,msg:'Frontal lobe shattered — he\'s gone cold!',kill:true},
+{id:'brainstem',name:'Brainstem',zone:'head',dmgMult:5.8,faint:100,msg:'Brainstem cut — no breath left in him!',kill:true},
+{id:'skull_cranium',name:'Cranium',zone:'head',dmgMult:2.6,faint:85,msg:'Skull caved in — severe concussion!'},
+{id:'jaw',name:'Jaw Bone',zone:'head',dmgMult:1.7,faint:55,msg:'Jaw smashed — he can\'t speak!'},
+{id:'carotid_l',name:'Left Carotid',zone:'head',dmgMult:3.2,faint:80,bleed:4.8,arterial:true,msg:'Carotid torn — blood sprays the dust!'},
+{id:'eye_l',name:'Left Eye',zone:'head',dmgMult:1.6,faint:45,msg:'Eye put out — he\'s blind on one side!'},
+{id:'ear_r',name:'Right Ear',zone:'head',dmgMult:1.2,faint:30,msg:'Ear gone — he\'s off balance!'},
+{id:'heart_lv',name:'Heart Ventricle',zone:'upperTorso',dmgMult:4.0,faint:95,bleed:5.2,arterial:true,msg:'Heart pierced — instant collapse!'},
+{id:'aorta',name:'Thoracic Aorta',zone:'upperTorso',dmgMult:4.2,faint:95,bleed:5.8,arterial:true,msg:'Aorta burst — massive internal bleed!'},
+{id:'lung_upper_l',name:'Left Upper Lung',zone:'upperTorso',dmgMult:2.1,faint:45,suffocate:true,msg:'Left lung collapsed — he\'s drowning on blood!'},
+{id:'lung_upper_r',name:'Right Upper Lung',zone:'upperTorso',dmgMult:2.1,faint:45,suffocate:true,msg:'Right lung punctured — wheezing badly!'},
+{id:'lung_lower_l',name:'Left Lower Lung',zone:'upperTorso',dmgMult:2.0,faint:45,suffocate:true,msg:'Hemothorax — filling with blood!'},
+{id:'bronchi',name:'Bronchial Tube',zone:'upperTorso',dmgMult:2.2,faint:55,suffocate:true,msg:'Airway torn — can\'t draw breath!'},
+{id:'ribcage_l',name:'Left Ribs',zone:'upperTorso',dmgMult:1.2,faint:30,msg:'Ribs snapped — sharp breathing pain!'},
+{id:'ribcage_r',name:'Right Ribs',zone:'upperTorso',dmgMult:1.2,faint:30,msg:'Ribs fractured — wind knocked out!'},
+{id:'sternum',name:'Breastbone',zone:'upperTorso',dmgMult:1.3,faint:35,msg:'Sternum cracked!'},
+{id:'spine_cervical',name:'Neck Spine',zone:'upperTorso',dmgMult:3.6,faint:90,paralyze:true,msg:'Neck spine severed — instant paralysis!'},
+{id:'spine_thoracic',name:'Back Spine',zone:'upperTorso',dmgMult:2.8,faint:75,paralyze:true,msg:'Spine shattered — legs dead, crawling!'},
+{id:'clavicle_r',name:'Right Collarbone',zone:'upperTorso',dmgMult:1.3,faint:30,disarm:true,msg:'Collarbone broke — gun hand useless!'},
+{id:'subclavian',name:'Subclavian Artery',zone:'upperTorso',dmgMult:2.9,faint:75,bleed:3.8,arterial:true,msg:'Shoulder artery torn!'},
+{id:'diaphragm',name:'Diaphragm',zone:'lowerTorso',dmgMult:2.1,faint:55,suffocate:true,msg:'Diaphragm spasm — can\'t breathe!'},
+{id:'liver',name:'Liver',zone:'lowerTorso',dmgMult:2.3,faint:65,bleed:3.0,doubleOver:true,msg:'Liver lacerated — doubling over!'},
+{id:'spleen',name:'Spleen',zone:'lowerTorso',dmgMult:2.2,faint:65,bleed:3.1,doubleOver:true,msg:'Spleen burst — heavy internal bleed!'},
+{id:'stomach',name:'Stomach',zone:'lowerTorso',dmgMult:1.9,faint:55,doubleOver:true,bleed:1.8,msg:'Stomach perforated — agony!'},
+{id:'kidney_l',name:'Left Kidney',zone:'lowerTorso',dmgMult:2.0,faint:55,bleed:2.4,doubleOver:true,msg:'Kidney shredded!'},
+{id:'kidney_r',name:'Right Kidney',zone:'lowerTorso',dmgMult:2.0,faint:55,bleed:2.4,doubleOver:true,msg:'Kidney punctured!'},
+{id:'pancreas',name:'Pancreas',zone:'lowerTorso',dmgMult:1.8,faint:50,doubleOver:true,msg:'Pancreas torn!'},
+{id:'intestines',name:'Guts',zone:'lowerTorso',dmgMult:1.6,faint:40,bleed:1.6,doubleOver:true,msg:'Gut shot — clutching his belly!'},
+{id:'abdominal_aorta',name:'Belly Aorta',zone:'lowerTorso',dmgMult:3.6,faint:90,bleed:4.8,arterial:true,msg:'Belly aorta burst — critical!'},
+{id:'spine_lumbar',name:'Lumbar Spine',zone:'lowerTorso',dmgMult:2.6,faint:70,paralyze:true,msg:'Lower spine broke — legs paralyzed!'},
+{id:'pelvis',name:'Pelvis',zone:'lowerTorso',dmgMult:1.9,faint:50,paralyze:true,msg:'Pelvis fractured — hip collapse!'},
+{id:'bladder',name:'Bladder',zone:'lowerTorso',dmgMult:1.4,faint:35,doubleOver:true,msg:'Bladder burst!'},
+{id:'humerus_l',name:'Left Upper Arm',zone:'armL',dmgMult:1.1,faint:20,msg:'Left arm snapped — hangs limp!'},
+{id:'brachial_l',name:'Left Arm Artery',zone:'armL',dmgMult:1.8,faint:45,bleed:2.2,arterial:true,msg:'Left arm arterial bleed!'},
+{id:'radius_l',name:'Left Forearm',zone:'armL',dmgMult:1.0,faint:18,msg:'Left forearm fractured!'},
+{id:'hand_l',name:'Left Hand',zone:'armL',dmgMult:1.1,faint:22,msg:'Fingers shot — can\'t grip!'},
+{id:'humerus_r',name:'Right Upper Arm',zone:'armR',dmgMult:1.2,faint:25,disarm:true,msg:'Right arm broke — forced to drop the iron!'},
+{id:'brachial_r',name:'Right Arm Artery',zone:'armR',dmgMult:1.9,faint:50,bleed:2.4,arterial:true,disarm:true,msg:'Right artery hit — gun falls in the dust!'},
+{id:'radius_r',name:'Right Forearm',zone:'armR',dmgMult:1.1,faint:20,disarm:true,msg:'Right forearm broken!'},
+{id:'hand_r',name:'Right Hand',zone:'armR',dmgMult:1.2,faint:28,disarm:true,msg:'Shooting hand destroyed!'},
+{id:'femur_l',name:'Left Thigh Bone',zone:'legL',dmgMult:1.5,faint:40,limp:true,msg:'Left femur snapped — heavy limp!'},
+{id:'femoral_l',name:'Left Leg Artery',zone:'legL',dmgMult:2.8,faint:78,bleed:4.4,arterial:true,limp:true,msg:'Leg artery severed — gushing!'},
+{id:'tibia_l',name:'Left Shin',zone:'legL',dmgMult:1.2,faint:30,limp:true,msg:'Left shin shattered!'},
+{id:'foot_l',name:'Left Foot',zone:'legL',dmgMult:1.1,faint:25,limp:true,msg:'Foot shot through — can\'t stand!'},
+{id:'femur_r',name:'Right Thigh Bone',zone:'legR',dmgMult:1.5,faint:40,limp:true,msg:'Right femur snapped!'},
+{id:'femoral_r',name:'Right Leg Artery',zone:'legR',dmgMult:2.8,faint:78,bleed:4.4,arterial:true,limp:true,msg:'Right leg artery — bleed out!'},
+{id:'tibia_r',name:'Right Shin',zone:'legR',dmgMult:1.2,faint:30,limp:true,msg:'Right shin fractured!'},
+{id:'foot_r',name:'Right Foot',zone:'legR',dmgMult:1.1,faint:25,limp:true,msg:'Heel shot — can\'t mount a horse!'}];
+const ZONE_DISPLAY_NAMES={head:'HEAD',upperTorso:'CHEST',lowerTorso:'GUT / PELVIS',armL:'LEFT ARM',armR:'RIGHT ARM',legL:'LEFT LEG',legR:'RIGHT LEG'};
+const GANG_FACTIONS={playerGang:{tag:'Van der Linde Gang',col:'#b8860b',pants:'#2f1a0f'},oDriscoll:{tag:"O'Driscoll Boys",col:'#8b0000',pants:'#1a0a0a'},lemoyne:{tag:'Lemoyne Raiders',col:'#16a34a',pants:'#052e16'},delLobo:{tag:'Del Lobo Gang',col:'#c084fc',pants:'#292524'}};
+const OUTFITS=['Street Brawler (Knuckles & Bottle)','Blade Slasher (Knife Bleed/Sever)','Corner Gunhand (Revolver)','Drive-By Rider (Repeater on Horse)','Breacher (Sawn-Off Shotgun)','Turf Rifleman (Repeater)','Ridge Marksman (Sniper Rifle)','Demolitionist (Dynamite)','Trail Medic (CPR & Bandages)','Armored Veteran (Gatling + Rally)'];
+const OUTFIT_WEAPONS=['fists','knife','cattleman','lancaster','sawedoff','henry','sniper','dynamite','fists','gatling'];
+const LAW_FORMATIONS=['Pincer Flanking','Roadblock Box-In','Riding Pursuit','Perimeter Containment','Barn Breach','Ridge Sniper Overlook','Posse Spotlight Flush','Dynamite Storm','Spike-Strip Funnel','Aggressive Swarm'];
+const LAW_TACTICS=['Shotgun Rush','Repeater Crossfire','Lasso Takedown','Suppressive Fire','Horse Spooking','Wagon Ramming','Doorway Stack','Corner Ambush','Hostage Snipers','Bloodhound Trail'];
+let activeLawStrategy='Routine Patrol';
+const LAW_TYPES='Deputy|Sheriff|Under-Sheriff|Town Marshal|US Marshal|Pinkerton Agent|Detective|Bounty Hunter|Tracker|Posse Rider|Cattle Detective|Railroad Police|Express Guard|Prison Warden|Jailer|Turnkey|Gallowsman|Hangman|Military Lieutenant|Cavalry Scout|Cavalry Trumpeter|Drummer Boy|Sergeant|Corporal|Private|Officer|Artilleryman|Sharpshooter|Scout|Courier|Quartermaster|Surgeon|Chaplain|Paymaster|Adjutant|Customs Agent|Revenue Agent|Tax Collector|Inspector|Game Warden|Forest Ranger|Park Marshal|River Patrol|Harbor Master|Lighthouse Keeper|Ferry Master|Bridge Warden|Toll Keeper|Night Watch|Lamplighter|Patrolman|Constable|Magistrate|Justice|Judge|Clerk of Court|Bailiff|Sheriff\'s Officer|Process Server|Grand Jury Man'.split('|');
+const CIV_TYPES='Saloon Keeper|Bartender|Barmaid|Saloon Singer|Piano Player|Fiddle Player|Banjo Picker|Accordionist|Drummer|Trumpeter|Flute Player|Dancer|Can-Can Girl|Madam|Prostitute|Pimp|Card Dealer|Poker Player|Blackjack Dealer|Roulette Croupier|Dice Shooter|Farmer|Wheat Farmer|Corn Farmer|Cattle Rancher|Sheep Herder|Goatherd|Pig Farmer|Chicken Farmer|Dairyman|Orchardist|Vineyard Keeper|Tobacco Farmer|Cotton Farmer|Hay Farmer|Feed Dealer|Seed Merchant|Well Driller|Irrigator|Plowman|Reaper|Thresher|Baler|Harvester|Cowboy|Cowgirl|Trail Hand|Wrangler|Horse Breaker|Cattle Driver|Drover|Point Man|Rear Hand|Cook|Cookie|Scout|Horse Trader|Saddler|Harness Maker|Bit Maker|Rein Maker|Whip Maker|Rope Maker|Lasso Maker|Bootmaker|Spur Maker|Chaps Maker|Cobbler|Tailor|Seamstress|Milliner|Hatter|Dressmaker|Shirtmaker|Weaver|Spinner|Dyer|Tanner|Leather Worker|Hide Skinner|Fur Trapper|Mountain Man|Beaver Trapper|Otter Trapper|Fox Trapper|Mink Trapper|Pelt Buyer|Trading Post Clerk|Interpreter|Guide|Scout|Tracker|Hunter|Buffalo Hunter|Elk Hunter|Deer Hunter|Bear Hunter|Cougar Hunter|Wolf Hunter|Coyote Hunter|Rabbit Snarer|Fowler|Fisherman|Riverman|Deckhand|Steamboat Pilot|Deck Hand|Engine Stoker|Woodcutter|Sawyer|Lumberjack|Teamster|Wagon Driver|Cart Driver|Carriage Driver|Stagecoach Driver|Whip|Conductor|Express Rider|Mail Carrier|Pony Express Rider|Telegraph Operator|Station Agent|Brakeman|Fireman|Engineer|Track Layer|Section Hand|Gang Worker|Railroad Bull|Freight Agent|Warehouse Man|Longshoreman|Dock Worker|Stevedore|Harbor Pilot|Shipwright|Cooper|Barrel Maker|Bucket Maker|Broom Maker|Basket Weaver|Candlemaker|Soap Boiler|Chandler|Tallow Man|Wax Renderer|Perfumer|Apothecary|Pharmacist|Doctor|Surgeon|Dentist|Barber|Bloodletter|Leecher|Bone Setter|Midwife|Nurse|Sanitarium Orderly|Undertaker|Embalmer|Coffin Maker|Gravedigger|Sexton|Cemetery Keeper|Preacher|Pastor|Father|Minister|Reverend|Deacon|Elder|Missionary|Evangelist|Faith Healer|Snake Oil Salesman|Quack Doctor|Fortune Teller|Palm Reader|Card Reader|Crystal Gazer|Psychic|Medium|Spirit Caller|Witch|Herbalist|Root Doctor|Conjure Man|Hoodoo Woman|Shaman|Medicine Man|Medicine Woman|Powder Man|Dream Weaver|Storyteller|Songkeeper|Drum Maker|Rattle Maker|Bead Worker|Quill Pen Maker|Weaver|Potter|Clay Worker|Kiln Tender|Glassblower|Mirror Maker|Lamp Maker|Lantern Repairman|Blacksmith|Farrier|Wagonwright|Wheelwright|Carpenter|Miller|Grist Miller|Baker|Cook|Butcher|Slaughterer|Meat Cutter|Tallow Man|Salter|Cannery Worker|Cheese Maker|Butter Churner|Milkmaid|Brewer|Maltster|Hop Picker|Distiller|Moonshiner|Bootlegger|Vintner|Wine Maker|Soda Fountain Clerk|Ice Cutter|Ice Harvestman|Ice House Keeper|Wagon Yard Boss|Stable Hand|Hostler|Groom|Grazier|Sheep Shearer|Wool Classer|Shear Hand|Scourer|Comber|Carder|Spinning Dolly|Loom Operator|Fuller|Tenter|Presser|Finisher|Tailor\'s Apprentice|Seamstress|Embroiderer|Quilter|Lace Maker|Button Maker|Buckle Maker|Zipper Fitter|Hat Blocker|Furrier|Glove Maker|Mittener|Stocking Knitter|Sock Weaver|Blanket Weaver|Rug Beater|Carpet Layer|Upholsterer|Mattress Maker|Pillow Stuffer|Quilt Maker|Curtain Maker|Blind Maker|Cabinet Maker|Joiner|Coffin Joiner|Chair Caner|Table Polisher|Wood Carver|Tobacco Roller|Cigar Maker|Chewing Tobacco Press|Snuff Grinder|Match Maker|Fuse Roller|Powder Monkey|Cartridge Loader|Shell Capper|Bullet Moulder|Primer Seater|Wad Cutter|Gunsmith|Barrel Borer|Lock Stocker|Stock Carver|Engraver|Sight Filer|Trigger Spring Maker|Ramrod Turner|Cleaning Rod Maker|Powder Horn Cutter|Bullet Mold Founder|Lead Smelter|Tin Miner|Copper Miner|Silver Miner|Gold Miner|Quartz Cracker|Rocker|Sluicer|Pan Washer|Digger|Shaft Sinkerman|Tunnel Borer|Timber Shorer|Powder Man|Muckers|Ore Cart Pusher|Windlass Operator|Whim Boy|Pump Man|Blackleg|Assayer|Mine Owner|Mine Captain|Surface Manager|Mine Engineer|Mine Surveyor|Geologist|Prospector|Panner|Doodrocker|Shosher|Greenhorn|49er|Argonaut|Forty-Niner|Gold Fever Victim|Claim Jumper|Claim Guard|Water Sheriff|Ditch Tender|Flume Keeper|Tributary Miner|Grounder|Bonanza Hunter|Salt of the Earth Farmer|Homesteader|Sodbuster|Doughboy|Praie Dog|Bonanza Farmer|Dryland Farmer|Irrigation Farmer|Subsistence Farmer|Sharecropper|Tenant Farmer|Farm Hand|Barn Hand|Chore Boy|Milker|Dairy Maid|Poultry Keeper|Swineherd|Cowkeeper|Oxen Driver|Plowboy|Sower|Weeder|Irrigator|Ditch Digger|Fence Cutter|Barbed Wire Puller|Post Driver|Gate Hanger|Brand Hand|Castrator|Docking Hand|Dehorner|Hoof Trimmer|Wormer|Vet Doctor|Farrier|Blacksmith|Wheelwright|Wainwright|Cooper|Saddler|Bridle Maker|Cinch Twister|Rope Spinner|Lariat Maker|Hobble Maker|Blindfold Sewer|Noseband Maker|Rein Stitcher|Martingale Maker|Breastcollar Maker|Crupper Maker|Surcingle Maker|Girth Weaver|Saddle Tree Maker|Skirt Cutter|Fender Maker|Stirrup Leather Cutter|Horn Wrangler|Bobbed Horse Rider|Packing Animal Handler|Pack Saddle Maker|Cauging Hand|Baling Hand|Tie-Down Maker|Flank Cinch Maker|Breeching Cutter|Belly Band Maker|Collar Hider Maker|Chew Maker|Pickup Maker|Whip Stock Maker|Whip Thong Braider|Cracker Maker|Popper Maker|Banger Maker|Lash Maker|String Dresser|Fell Maker|Martingale Fitter|Bearing Rein Maker|Check Rein Maker|Noseband Fitter|Throat Latch Maker|Crown Piece Maker|Cheek Piece Maker|Bit Box Maker|Mouth Piece Grinder|Shank Forger|Cheek Plater|Link Maker|Chain Weaver|Trace Hame Maker|Collar Dresser|Belly Band Maker|Britling Maker|Hammer Claw Fitter|Tug Hook Maker|Evener Maker|Doubletree Maker|Whiffletree Maker|Clevis Maker|Pinch Bolt Maker|Trace Point Maker|Hamesmith|Collar Maker|Bucking Horse Rider|Bronc Buster|Bull Wrestler|Bull Rider|Calf Roper|Steer Wrestler|Team Roper|Rope and Reiner|Barrel Racer|Pole Bender|Keyhole Rider|Flag Racer|Gymkhana Rider|Wild Cow Milker|Cutting Horse Rider|Herding Dog Trainer|Sheepdog Handler|Collie Worker|Heeler Worker|Cattle Dog Handler|Hound Handler|Beagle Keeper|Foxhound Master|Greyhound Keeper|Whipper Snapper|Lurcher Keeper|Mastiff Breeder|Bully Breeder|Terrier Worker|Retriever Keeper|Pointer Handler|Setter Trainer|Spaniel Worker|Cur Dog Keeper|Feist Hunter|Raccoon Roarer|Coon Hunter|Possum Trapper|Skunk Dog|Treeing Dog|Bay Dog|Hound Dog|Curs|Shepherd|Wool Grower|Fleece Classer|Scourer|Carder|Comber|Spinner|Weaver|Cloth Finisher|Fuller|Tenter|Shearer|Shear Grinder|Shear Sharpener|Wool Buyer|Broker|Classer|Grader|Packager|Baler|Presser|Sacker|Tie Man|Labeler|Stamper|Marking Man|Brander|Ear Tagger|Dehorner|Castrator|Vaccinator|Dipper|Sprayer|Fumigator|Disinfector|Sanitarian|Health Officer|Inspector|Meat Inspector|Vet Inspector|Live Stock Inspector|Brand Inspector|Cattle Guard|Trespass Warden|Range Rider|Line Rider|Out Rider|Horse Breaker|Colt Starter|Green Horse Trainer|Steady Horse|Stallion Keeper|Stud Hand|Cover Stock|Foal Manager|Weanling Handler|Yearling Trainer|Two-Year-Old|Three-Year-Old|Aged Horse|Broke Horse|Saddle Horse|Ranch Horse|Cow Horse|Head Horse|Cavalry Horse|Artillery Horse|Draft Horse|Pacer|Trotter|Fox Trotter|Ambling Horse|Single Foot|Running Walk|Stepping Horse|Show Horse|Halter Horse|Performance Horse|Reining Horse|Cutting Horse|Working Stock Horse|Trail Horse|Pack Horse|Muleteer|Jack Trainee|Burro Driver|Wagoner|Teamster|Driver|Reinsman|Whip|Postilion|Coachman|Cabman|Carriage Man|Groom|Hostler|Stableman|Liveryman|Blacksmith|Farrier|Wagonwright|Wheelwright|Tongue Maker|Bed Maker|Box Maker|Reach Maker|Reach Bolt Maker|Nose Maker|Axle Maker|Hub Maker|Spoke Maker|Felloe Maker|Tyre Setter|Bolster Maker|Reach Maker|Perch Maker|Boot Maker|Tailboard Maker|Slate Maker|Bench Maker|Dash Maker|Panel Maker|Top Slat Maker|Bow Maker|Canvas Sewer|Tarp Maker|Cover Maker|Lace Maker|Eyelet Setter|Snap Fastener Maker|Buckle Forger|Tongue Forger|Clevis Forger|Bolt Turner|Nut Cutter|Thread Cutter|Screw Maker|Nail Forger|Spikesmith|Horseshoe Maker|Nail Puller|Bar Stock Roller|Iron Puddler|Bloom Smith|Anvil Setter|Forge Tender|Bellows Operator|Coal Heap Man|Slag Raker|Quench Boy|Grinder|Buffer|Polisher|Finisher|Temper Furnace Man|Case Hardener|Blackener|Bronzer|Galvanizer|Tinner|Plater|Gilder|Silver Burnisher|Gold Beater|Wire Drawer|Wire Weaver|Chain Maker|Spring Coiler|Leaf Forger|Torsion Bar Maker|Damper Maker|Shock Absorber Fitter|Brake Band Cutter|Lining Riveter|Drum Turner|Hub Grinder|Spindle Borer|Bearing Race Cutter|Race Presser|Cage Fitter|Retainer Staker|Seal Presser|Grease Cup Solderer|Zerk Fitter|Oil Hole Driller|Wick Trimmer|Cotton Waste Roller|Tallow Dipper|Grease Gun Maker|Pump Bore Driller|Barrel Maker|Plunger Leather Cutter|Cup Leather Moulder|Valve Seat Grinder|Seat Insert Presser|Suction Pipe Bender|Discharge Pipe Threader|Gasket Cutter|Packings Maker|Rope Fiber Spinner|Manila Twister|Sisal Binder|Cotton Line Braider|Nylon Weaver|Wire Rope Core Maker|Strander|Closing Machine Operator|Swaged Socket Former|Crimp Sleeve Roller|Thimble Forger|Shackle Smith|Hook Maker|Ring Roller|Eye Bolt Threader|Turnbuckle Body Turner|Screw Cuter|Stud Link Welder|Chain Shortener|Chain Extender|Chain Cutter|Chain Tester|Proof Load Operator|Chain Inspector|Chain Grader|Chain Certifier|Chain Stamp|Chain Marketer|Chain Salesman|Chain Broker|Chain Merchant|Chain Dealer|Chain Wholesaler|Chain Retailer|Chain Shopkeeper|Chain Store Owner|Chain Proprietor|Chain Boss|Chain Foreman|Chain Supervisor|Chain Manager|Chain Director|Chain President|Chain Chairman|Chain CEO|Chain CFO|Chain COO|Chain CTO|Chain CIO|Chain CMO|Chain CHRO|Chain CSO|Chain CPO|Chain CQO|Chain CXO|Chain CZO'.split('|').slice(0,120);
+const CIV_TYPES_CLEAN=[...new Set(CIV_TYPES)].slice(0,110);
+const DLG={
+greet:["Howdy, partner.","Mornin'.","Evenin'.","Well, look who it is.","Hey there, stranger.","Greetings, friend.","How's it goin'?","What'll it be?","Nice day for ridin'.","Sun's high, friend.","Dust's bad on the trail today.","Wind's turnin', I can feel it.","You look like you've ridden far.","Fresh horse? Good animal.","I know that hat from a mile off.","You ain't from around here, are ya?","Reckon I seen you in town before.","Care for a drink, stranger?","You got the look of a hunted man.","Ride easy, friend."],
+rumor:["Heard tell the O'Driscolls are movin' on Valentine.","There's gold up in the Grizzlies, real gold.","A stage full of payroll leaves Blackwater at noon.","The Del Lobo boys been seen near the bayou.","Marshal's got a new warrant out with your name on it.","Some fool's been rustlin' cattle up the creek.","The railroad's layin' track through the pass.","There's a claim unmarked east of the mesa.","Wells Fargo's guardin' the express car with shotguns.","A herd's comin' up the trail — good money for hands.","The bank in Rhodes is short on guards today.","They say there's a cave full of silver.","An armored train rolls through at midnight.","The preacher's collection plate's heavy Sunday.","Someone's been shootin' livestock at dusk.","The mine boss owes half the town money.","A bounty hunter rode in this mornin' — lookin' for you.","The river's risin' fast, bridge might go.","There's a mustang herd in the canyon.","The sheriff found a body in the saloon cellar."],
+insult:["You lookin' at me like you owe me money.","Get your horse off my porch.","I don't trust a man with clean boots.","You smell like gunpowder and bad decisions.","Ain't no place for a stranger like you.","Talk again and I'll take the tongue.","You got the worst aim I ever seen.","Fool's ride, that one.","I'd not ride with you for all the gold.","You move like a man with a death wish.","Your horse is uglier than you.","Go bother somebody who cares.","I've seen coyotes with more sense.","You talk too much for a dead man.","Smile again and I'll fix your teeth."],
+lastwords:["Tell my mother I—","Oh! My chest...","I can't... breathe...","Why... why me...","The dust... so cold...","I never meant—","Ma... Ma...","My hand... can't feel my hand...","Somebody fetch the doctor!","I'm bleedin' out...","My leg's gone... I can't stand...","Lord, forgive me...","It hurts... it hurts so bad...","I'm too young...","Take my watch, just don't—","I never shoulda come West...","Tell the boys I held the line...","The pain... it's in my gut...","I'm dyin', ain't I...","Don't leave me here alone...","My vision's goin' dark...","Ain't nothin' left in me...","I can feel the cold...","Forgive me...","I'll see you in hell...","Not like this... not here...","I never got to California...","My arm's hangin' loose...","He shot me in the back, the coward—","I can't move my legs...","Gut shot... I'm done...","Cold... so cold...","I hear the fiddle playin'...","Pa woulda been proud...","Just want my bed...","The light's goin'...","I can't feel my face...","Tell Sadie I—","Ain't this a way to go...","Dust in my mouth...","I'm goin' home now...","No more pain... thank you...","I see my old horse...","He's in my chest... the bullet...","My spine's broke... I can't...","I can't breathe, the lung's gone...","Artery... it's arterial...","I'm runnin' out of blood...","Hold me... please...","I ain't scared... (he was scared)"],
+mourning:["{F}... no, no, {F}, get up!","I loved you, {F}. They'll pay for this.","Rest easy, {F}. The whole territory'll remember.","{F} was family to me. Family!","Damn it, {F}, why'd you stay in the open?","Pour one out for {F}.","Look what they did to {F}... I'll make 'em bleed.","{F} had my back since the first winter. Rest now.","They took {F} from us. Nobody's safe now.","I'm sorry I was too late, {F}.","Sleep tight, {F}. I'll watch over your kin.","{F} went out like a soldier. Respect.","I can't believe you're gone, {F}... this war's just started.","{F}! Somebody fetch the doctor, QUICK!","They shot {F} in the back. COWARDS.","{F}... you promised me a ranch. You promised.","No more funerals, Lord. NO MORE.","{F} owed me forty dollars. Now who pays?","I'll bury you proper, {F}. Under the cottonwood.","{F}... the campfire's gonna feel empty tonight."],
+duel:["Draw, you yellow-bellied—","I'll count to three, then you're a corpse.","You made your mistake comin' here.","Hope you said your prayers, stranger.","This here's my street.","I've killed six men before breakfast.","You're quicker than me? We'll see.","Sun's in your eyes, friend. Unfortunate.","My hand itches for this.","Last chance to ride away, boy.","I'll take your hat off your head first.","You ain't worth the powder.","Countin' now. One...","I'll put you in the dirt where you belong.","You'll be face down in the dust.","I learned from the fastest in Texas.","Nervous? Good. Should be.","I'll send you to meet your maker.","Watch the hand, not the eyes.","You'll die standin' up, at least."],
+lawman:["Drop the iron and raise your hands!","You're under arrest, partner.","I got a warrant with your face on it.","Move along, stranger, don't make trouble.","By order of the sheriff—","Hands where I can see 'em!","You're wanted dead or alive.","I'll take you in quiet, or loud.","That's a felony, friend.","You're worth five hundred dollars to me.","The posse's comin'. Ride now or hang later.","I've buried three like you this month.","Don't make me shoot an unarmed man.","You got thirty seconds to run.","Jail's got your name on a cell.","The gallows is lookin' at you.","I'll bring you in over my shoulder.","You're a long way from justice.","Warrants don't expire, partner.","You're the fastest gun? Prove it.","Bounty's doubled since mornin'.","I'll take the horse too. Evidence.","You're under the law of this territory.","Every marshal from here to the coast knows your face.","Put that animal down. Slowly."],
+outlaw:["Wrong territory, fool.","This here's Del Lobo ground.","Ride on, or ride dead.","You just robbed the wrong gang.","We run this county now.","The boss don't like strangers.","Split the take or lose the hand.","I'll take your horse and your boots.","You're one of them, ain't ya.","Word is you killed a man in Valentine.","We'll rob the train ourselves, thanks.","You ain't quick, you're just lucky.","My repeater says hello.","Join up or get buried.","The hideout's that way. Don't follow.","You smell like a Pinkerton.","We'll be seein' your face on a poster.","I'll take that saddlebag.","You got a price on you, friend.","Rustlin' pays better than honest work.","The gold's in the box car. Third one.","We'll burn the barn if they resist.","Ain't no law out here but my gun.","You move quiet. Too quiet.","I'll put a bullet in your hat for luck.","We ride at moonrise.","The boss says no witnesses.","You just made an enemy.","We don't share territory.","Next time I don't warn ya."],
+native:["The land remembers what men forget.","You ride loud. The herd hears you.","My grandfather hunted this ridge.","The wind tells me you are not at peace.","Take only what you need. Leave the rest.","The eagle flies where the storm is coming.","Water is life. Do not foul the creek.","You carry iron. You carry trouble.","The old ones say: a man's shadow is his soul.","We do not count days. We count seasons.","Your horse trusts you. That is rare.","The mountain has a name. You may not speak it.","Fire is a servant, not a master.","The coyote teaches patience to the proud.","When the bison go, the people go.","You look for gold. We look for rain.","The river does not hurry, yet it arrives.","A good hunter walks softly.","You are a guest here. Act like one.","The stars are the tracks of our fathers."],
+prospector:["Gold! GOLD! I seen it with my own eyes!","This here pan's got a streak, I swear it!","Move off my claim, friend!","The quartz vein runs east, I tell ya!","Eight years diggin'. Eight years!","I'll trade you a nugget for that coffee.","There's a fortune under that mesa!","Water's worth more than gold out here, son.","Every fool with a pan thinks he's a king.","The assay office cheats honest men.","I found a piece the size of my fist!","Boomtown'll be here in a year, mark me.","You want a map? I got a map.","They'll kill for a claim like this.","I sleep with my pan under my head.","There's more where this came from, friend.","The mine's flooded. Nobody'll know.","I got the fever bad, I do.","Just one more hole, then I'm done.","My mule's smarter than the bank man."],
+drunk:["Ahuhhh... you're my best friend.","S'one whiskey... please...","I ain't drunk, you're all drunk.","My horse can do this better'n me.","I love you fellas, I do.","Whoooaaa— easy there...","I fought a bear once. Or two.","Pay the barkeep, I ain't got...","I'm the fastest gun in— in—","Sing us a song, piano man!","I ain't gonna cry. I ain't.","One more. Then I'm goin' home.","You... you're the law? HAH!","My wife left me with the ranch.","I can sleep anywhere. Anywhere!","This floor's real comfortable...","I'll buy the whole town a round!","Somebody hold the door steady.","I know every song there is. Most of 'em.","I ain't finished my drink. Where is it?"],
+preacher:["The Lord sees every bullet fired.","Repent, friend, before the dust takes you.","You cannot outrun judgment.","Bless this land and its wanderers.","The wages of sin is death.","There is grace even for gunslingers.","Kneel, and I will pray for you.","The gallows is not the end, friend.","You took a life. Confess it.","God gives, and the frontier takes.","I have buried more sinners than saints.","The collection plate is empty, as is your soul.","Violence is a debt that compounds.","Even outlaws are loved, strangely.","I'll preach on the hangman's mercy.","The Good Book says: sheathe the iron.","You smell of powder. Confess.","Sunday service. Bring your children.","I'll not bless a man with blood on his hands.","The Lord's patience is long, not endless."],
+shop:["Fresh beans, hardtack, and jerky!","That'll be two bits, friend.","Best prices this side of the pass.","You look like a man who needs a hat.","I got tonics for what ails you.","Cash upfront. No credit for strangers.","That horse? She's a good one. Thirty dollars.","I'll throw in a bag of nails.","Careful with that repeater, it's loaded.","I got a wanted poster for you. Or a reward.","Whiskey's watered, but it's honest about it.","Bandages, whiskey, and bullets.","I'll take that watch off your hands.","You want the good stuff? Come after dark.","Everything's got a price. Even you.","I'll trade you that saddle for the rifle.","Step inside, mind the floorboard.","I got boots for a long ride.","No refunds on dynamite.","You're my last customer. Best I ever had."],
+bartender:["What'll it be, partner?","Whiskey's fifteen. Water's free.","You look like trouble. Sit down.","The piano's out of tune and out of patience.","Last call was an hour ago.","You ain't paid for the last three.","I keep a shotgun under the bar.","Mind the spittoons. Mind the floor.","Madam's in the back. Don't ask.","The singer's better than the drinks.","You break another glass, you buy it.","I saw you ride in with blood on you.","House special: rotgut and regret.","Your tab's longer than your name.","We don't serve wanted men. Usually.","Two cents for a stool, five for a room.","The O'Driscolls left a mess. Again.","Don't start nothin', won't be nothin'.","I heard the marshal's comin' at sundown.","You want the strong stuff? Ask twice."],
+cowboy:["These cattle won't brand themselves.","Long trail ahead, partner.","Horse threw me yesterday. She won.","Got a sourdough and a rifle. That's a life.","Rain'd out the drive last week.","I've been ridin' since I was nine.","My dog's smarter than the foreman.","Two bits a day and beans. Fair trade.","I've crossed this river eleven times.","The coyotes took three calves.","You ever seen the ocean? Me neither.","My chaps got more holes than sense.","Trail cook's got the only good coffee.","I can rope a calf in the dark.","Ain't no use hurryin' out here.","The herd's spooked. Get on the left!","I've slept under more stars than roofs.","My horse knows the way home better than me.","Brandin' iron's hot. Hold the rope tight.","I'm a cowboy. It's the only job I know."],
+miner:["The shaft's goin' deeper every day.","Black damp nearly killed me Tuesday.","I cough up coal dust like smoke.","The timbers are rottin', I tell 'em.","Found a vein worth a fortune. They took it.","My lamp's got two hours left.","The company store owns my soul.","Twelve hours underground, six above.","I can smell bad air before it kills you.","The foreman's a fool with a watch.","My hands are black to the bone.","There's a cave-in on level three.","I got a wife and six kids down there.","They'll bury me in the mine, they will.","The whistle don't mean nothin' to us.","I haven't seen the sun in a week.","The ore's gettin' thin.","I got a claim up on the ridge.","Dynamite's the only friend I trust.","The company'll own this mountain someday."],
+lady:["Do take your hat off, sir.","How dreadfully dusty you are.","My husband is at the saloon. Again.","The children have measles, again.","You wouldn't understand, sir.","I keep a pistol in the sewing basket.","Tea? There's none left. How rude.","The minister called you 'concerning'.","My corset is tighter than my patience.","Do wipe your boots, I just scrubbed.","The piano needs tuning and a husband.","I have buried two men. I am not shy.","You have kind eyes for a killer.","My garden is the only honest thing here.","I write letters I never send.","The laundry is a river of grief.","Do come back with clean hands.","I have opinions. Many of them.","The frontier is a man's lie, mostly.","I run this ranch while he drinks."],
+child:["Mister, are you a real outlaw?","My pa says you're bad.","Can I hold your gun? Just a little?","I found a rattler! I'm not scared!","Do you know my pa? He's in town.","I want to ride a horse like you.","Are you gonna die? You look like I'm gonna die.","I got a pet coon. His name is Sam.","Mister, why is your shirt red?","I can whistle like a robin. Listen.","Do you have candy?","I'm gonna be a cowboy when I'm big.","My ma says don't talk to strangers.","Is that a real scar? How'd you get it?","I seen a ghost in the barn.","Do you fight bad guys? Do you win?","I'm seven and a half.","My dog can fetch a stick real far.","Are you lost? You look lost.","I'll tell the sheriff on you. Maybe."],
+elder:["Back in my day this trail was quiet.","Slow down, young blood, my knees ache.","I seen these territories change in fifty years.","I buried more friends than I can count.","The buffalo used to black out the sun.","We crossed the plains with one ox and hope.","I don't fear the hangman. I fear the boredom.","My hands shake but my aim don't.","The railroad killed this land, it did.","I've outlived three wives and two wars.","Son, the dust takes us all eventually.","I remember when this town was a camp.","The young ones don't know quiet.","I've got nothing left to prove.","My horse and I understand each other.","They called me fast, once.","I'll die with my boots on.","The world got loud and mean.","I keep my powder dry and my mouth shut.","Sit down, I'll tell you about the pass."],
+hunter:["Tracks are fresh. Two hours, maybe.","The wind's wrong. Move around him.","Ain't no deer here. All spooked.","I've packed out four hundred elk.","Beware the cougar. He'll take you from above.","My rifle's sighted for two hundred yards.","You walk loud. The whole ridge knows.","A good hunter eats what he kills.","The bear's fattening for winter.","I don't hunt for sport. I hunt for supper.","Vultures mean something's died.","The bison herds are gone. All gone.","I've been trailin' this coyote a month.","Snake bit my mule last week. Mule's fine.","The mountain lion is a patient teacher.","I sleep where the game sleeps.","You carry too much iron, friend.","The river's low, the fish are deep.","I can smell rain three days off.","Kill clean or don't kill at all."],
+doctor:["Hold still, this'll sting.","Whiskey and a bullet. Classic medicine.","I've lost three on the table tonight.","Your leg's a pulp. I can save it, maybe.","Open your mouth and don't bite your tongue.","I need boiling water and clean rags.","You've got a fever that'll kill you by mornin.","The artery's torn. Press here. HARD.","I'll set the bone. Bite this strap.","There's lead in your chest. Stay awake.","I studied two years. It shows.","Amputation is mercy, sometimes.","You've bled enough for three men.","I'll stitch you up. Don't move.","The wound's infected. Bad sign.","I saw the worst of mankind today.","My hands shake. They always shake.","I need laudanum and quiet.","You'll live. Don't make me a liar.","I'll not charge a man I pulled from a grave."],
+undertaker:["Fresh coffin, only nine dollars.","I'll need measurements, if you please.","The plot's shaded, under the elm.","I bury twelve a month, average.","You'll want the pine or the oak?","My prices rise with your sins.","I keep a ledger of the dead.","The gallows keeps me employed.","I'll embalm him proper, don't worry.","Six feet, always six feet.","The widow paid in silver. Cold coin.","I dig fast. It's a skill.","Flowers are extra. Grief is free.","You'll be back, they all come back.","I've a nice lot by the creek.","The Lord takes, I simply dig.","I'll carve your name if you pay now.","The hearse is slow. The dead aren't.","My shovel's sharper than my wit.","I count the living like inventory."],
+blacksmith:["Hold the horse still, boy.","That's a bent bar. New one's two bits.","I shoe six horses before breakfast.","The forge don't care who's president.","Bring me good iron, I'll make good steel.","Your spur's cracked. Sit down.","I'll weld that barrel, don't touch it.","Coal's up to a dollar a bushel.","You want a horseshoe or a promise?","My hammer's older than your family.","I made the gallows bolts. Ha.","Hold this. Don't drop it.","That axle's done. I'll make a new one.","Step back, sparks fly.","I forge what the war needs.","Nails, hinges, bits, spurs — all here.","Your knife's dull. Give it here.","I'll temper it proper, not like the army.","The anvil's rangin' since '61.","I don't ask questions, I ask payment."],
+bounty:["You're worth four hundred dollars.","I've been trackin' you eleven days.","Don't make me drag you in.","Your photo's on every wall west of here.","I'll take you alive. Mostly.","The railroad pays for your head.","I don't care what you did. I care what you're worth.","My dog found your camp.","You got a price and a past.","I'll bring your hat back as proof.","The sheriff owes me a favor and a horse.","You run, I ride. Simple.","I've collected thirty like you.","This ain't justice. It's business.","I'll count your bounty by the ear.","You're my winter's pay.","I work alone. And I work fast.","Your gang won't miss you. Much.","I'll tie you to the saddle like a sack.","The noose or the jail. Pick one."],
+gambler:["Hit me. Or don't.","Your tell is your hat, friend.","I'll raise you fifty.","The deck's marked. Yours or mine?","Fold 'em, boy, you're dead.","I've won this town's whole winter.","Luck's a fickle friend.","Ace high. Sorry, partner.","The house always wins. I am the house.","Deal again. I feel a streak.","You bluff like a man beggin'.","I saw that card in your sleeve.","Money on the table, talk later.","I'll take your horse as collateral.","Three of a kind. Read 'em and weep.","Careful, friend. I count cards.","The poker's cold and your luck's colder.","I'll cash out at sunrise.","Every man here's broke but me.","You want to see the bottom card?"],
+preacher2:["The Lord watches the outlaw too.","Even a gunslinger may kneel.","I'll not bless a duel.","Repent, and the dust may spare you.","The wages of sin is a shallow grave.","You took a life. Sit with me.","There is grace even here.","I preach to the condemned gladly.","Confess, and I'll say nothing.","The Good Book says: turn it in.","I have buried sinners by the score.","God's patience is long, not endless.","Pray with me, friend.","The collection plate is empty.","Violence is a debt that compounds.","I'll preach on hangman's mercy.","You smell of powder. Confess.","Sunday. Bring your children.","I'll not bless blood-stained hands.","The Lord's love is a hard road."],
+soldier:["By order of the United States Army.","We hold this ridge or we die on it.","The Indians are restless, sir.","My regiment lost half at the pass.","I enlisted for twenty cents a day.","The fort's short on coffee and men.","We ride at dawn, partner.","I've buried friends in this dirt.","The general don't know the terrain.","My trooper's horse is lamer than mine.","We're ordered to patrol the trail.","The telegraph's down again.","I saw the whole company go.","Desertion means the ball and chain.","We fight for the flag, mostly.","The army feeds us beans and orders.","My sergeant's a decent man, mostly.","I've marched a thousand miles.","The fort's a prison with better views.","We'll be recalled before the war's done."],
+bandit:["Hand over the strongbox.","Nobody move and nobody dies.","This is a robbery, not a request.","Drive the coach, we'll shoot the guard.","Tie 'em in the back, all of 'em.","I'll take the horses too.","You got a fast horse and a slow mouth.","The next one goes in the wheel.","We'll be forty miles off by sundown.","Drop the repeater, slowly.","I've done this nine times this month.","The express car's ours now.","Any heroics and the driver dies.","We'll burn the depot if we have to.","I don't want to kill you. Really.","Your watch, your wallet, your gun.","Move it, move it, MOVE IT.","We'll split it three ways. Maybe.","The posse'll be an hour behind us.","Last chance to walk away, friend."],
+worker:["Twelve hours for two dollars.","The boss docked my pay again.","I built this road with my own hands.","The company store owns my kids.","My back's gone from the ties.","They'll replace us with Chinese crews.","The rails run on our blood.","I got a wife and a foreman.","The whistle's the only law here.","I lay forty ties a day.","My hands won't open in the morning.","The tunnel took three of us.","I'm paid in scrip, not silver.","The railroad baron's got a palace.","I'll stand with the union, I will.","The dynamite took my ear.","I sleep in the boxcar.","The surveyor marked my farm wrong.","They'll fire us when the line's done.","I'm proud of this steel, I am."]
+};
+const ANIM_LIST='Idle chest breathing|Weight-shift idle, hand on holster|Casual walk, spurs jingling|Confident cowboy swagger|Nervous hurried walk|Heavy sprint lean|Exhausted panting jog|Left-leg limp|Right-leg limp|Double-leg/spine ground crawl|Smooth crouch drop|Crouch-walk sneak|Wall-cover slide-in|Left corner aim-peek|Right corner aim-peek|Standing jump launch|Mid-air tuck|Hard landing knee-absorb|River freestyle swim stroke|Left jab|Right cross hook|Uppercut punch|Knife forward stab|Knife backhand slash|Tomahawk overhead chop|Hatchet two-handed swing|Sabre diagonal draw-cut|Bullwhip crack arc|Lasso loop spin & throw|Reaching for saddle horn|Mounting horse (swing leg)|Dismounting horse (hop off)|Hands on reins, posting trot|Gallop crouch on neck|Horse rear (rider leans back)|Rider leaning out for drive-by shot|Falling from horse (tumble)|Horse kick (hind legs)|Horse shy/spook (sidestep)|Hip-draw revolver|Two-handed rifle shoulder aim|One-handed pistol aim|Weak one-armed injured aim|Revolver cylinder spin-check|Hammer cock thumb pull|Rifle lever-action cycle|Shotgun pump-rack|Repeater tube load|Rolling block breach open|Rolling block breach close|Bow draw & anchor|Arrow release follow-through|Magazine eject drop|Fresh cartridge belt loop|Bullet to chamber thumb press|Gun-jam tap & rack|Cotton rag barrel wipe|Powder horn pour|Ball patch bite|Ramrod seat|Nipple cap seat|Overhand dynamite throw|Fuse strike & light|Fire bottle wind-up & toss|Knife underhand toss|Tomahawk spin throw|Chest impact stagger|Gut-shot double-over clutch|Lung-shot chest clutch & wheeze|Blood-coughing spasm|Broken arm limp dangle|Severed limb stump recoil|Kneeling grovel & mercy plea|Fainting knees-buckle collapse|Unconscious breathing rise/fall|Waking head-rub & stagger|Kneeling check-pulse reach|Two-handed rhythmic CPR compressions|Wrapping arm/leg bandage (B)|Lasso-twitch struggle|Hands-up surrender raise|Hands-up nervous trembling|Cuffed-behind-back arrest walk|Hand-to-mouth jerky eating|Canteen drinking tilt|Kneeling dog-petting stroke|Dog tail-wag & happy bounce|Horse-petting & brushing|Photograph hold & flash (P)|Wagon trunk open & clothes swap|Saloon door bat swing|Piano player hand roll|Fiddle bow saw|Banjo strum roll|Accordion bellows pump|Drum stick tap|Trumpet raise & blast|Flute to lips|Dancer spin & skirt flare|Can-can kick line|Card dealer riffle & pitch|Poker chip stack & shove|Dice cup rattle & toss|Roulette spin & ball drop|Whiskey glass raise & slam|Bar lean & spittoon aim|Bartender pour & slide|Bottle to lips chug|Swaying drunk wall-stumble|Preacher arm-raise sermon|Kneeling prayer bow|Bible open & read|Gavel strike (judge)|Gallows trap door step|Noose neck adjust|Horse brush grooming|Hoof pick & clean|Saddle cinch tighten|Blanket fold & pack|Bedroll tie to saddle|Coffee pot pour over fire|Campfire stick poke|Marshmallow skewer & blow|Fishing rod cast & reel|Net haul & toss|Axe swing & split|Saw buck & pull|Hammer nail drive|Sawmill crank|Pickaxe swing & strike|Shovel dirt toss|Pan swirl & rinse|Sluice box rock|Dynamite drill & tamp|Fuse light & run|Wagon wheel repair|Axle grease & jack|Tongue hitch & pin|Reach bolt tighten|Horseshoe nail drive|Anvil hammer ring|Tongs grab & quench|Grinder spark arc|Bellows pump|Forge coal shovel|Brand iron heat & press|Cattle rope & tie|Calf throw & hogtie|Sheep shear clip|Wool bale tie|Hide stretch & scrape|Tanning paddle|Leather stitch & awl|Saddle stitch pull|Spur jingle walk|Chaps buckle|Hat tip greeting|Mustache twirl|Bandana pull over face|Sunglasses/shades adjust|Watch check tap|Lean-on-wall slouch|Argue finger-point wave|Dry-heave cough spasm|Salute|Sweat-wipe forearm brush|Hip-sway dance groove|Jump-shot hang follow-through|Basketball dribble & crossover|Basketball arc shot release|Soccer run & instep strike|Soccer header leap|Weight-lift clean & press|Barbell squat rack|Dumbbell curl|Pull-up bar hang|Arm-wrestle strain|Boxing guard shuffle|Boxing slip & counter|Knife-throw stance|Tomahawk-throw follow|Bow rest & nock|Arrow pull & anchor|Horse whistle (fingers)|Lasso coil hand-over-hand|Rope swing mount|Wagon whip crack|Teamster stand on tongue|Stagecoach brake lever|Train brake wheel spin|Engineer throttle pull|Fireman shovel coal|Conductor punch ticket|Brakeman ride car top|Track walk & spike|Telegraph key tap|Mail sack toss|Pony express gallop|Undertaker shovel dig|Coffin carry (two-man)|Grave fill & pat|Flower toss|Headstone place|Kneel & cross|Doctor bag open|Syringe inject|Stitch & thread|Bandage roll wrap|Splint tie|Amputation saw|Laudanum dropper|Barber straight razor shave|Hair cut scissor snip|Hot towel face|Shave lather brush|Bath house towel scrub|Laundry washboard rub|Clothesline peg hang|Cook stir & taste|Spatula flip|Chop & mince|Knead dough|Oven peel slide|Butcher cleave|Saw bone|Hook & hang carcass|Grind sausage|Salt & cure|Smoke hang|Blacksmith quench|Wagon cover hoop|Canvas stitch|Oxen yoke fit|Whiffletree hitch|Well rope & bucket|Windmill crank|Water trough fill|Cattle drive shout|Herd dog whistle|Corral gate swing|Pen rail climb|Brand smoke|Horse break (bucking)|Rope & tie stall|Saddle blanket place|Bridle & bit fit|Halter lead|Paddock turn out|Stall feed & water|Hay flake toss|Grain scoop|Mane braid|Tail wash|Hoof pick|Sweat scrape|Blanket roll|Pack saddle load|Mule train lead|Prospect pan|Rocker cradle|Sluice box set|Claim stake drive|Assay scale weigh|Gold dust vial|Nugget pouch|Tributary share|Mine lamp light|Cage ride down|Shaft timber set|Level drive|Ore car push|Powder blast|Timber crib|Whim hoist|Pump prime|Black damp escape|Canary cage|Mine boss clipboard|Company store tally|Scrip count|Union meeting fist|Strike picket line|Scab escort|Detective badge flash|Pinkerton notebook|Warrant read|Bounty poster tear|Poster nail to wall|Lynching rope coil|Mob torch march|Gallows build|Trap door test|Hood place|Lever pull|Body drop|Rope sway|Cut loose|Lower to earth|Preacher over pit|Hat collection|Saloon brawl chair swing|Bottle smash on head|Table flip|Bar rail vault|Gun under bar|Shotgun rack|Bartender shotgun|Piano player duck|Card table scatter|Chip sweep|Cheater grab|Cheater throw out|Door slam|Duel square up|Hand hover|Slow draw|Fan the hammer|Deadeye squint|Body fall face-first|Hat roll away|Smoke curl from barrel|Cylinder spin|Eject spent shells|Reload belt|Cartridge loop pull|Hippocratic oath hand|Wound probe|Tourniquet cinch|Morphine syrette|Field stitch|Stretchers carry|Ambulance wagon load|Church bell rope|Hymn book raise|Congregation stand|Kneel in pew|Candle light|Confessional whisper|Baptism pour|Wedding join hands|Funeral procession|Coffin bearers|Graveside soil handful|Widow veil|Orphan clutch|Dog follow|Horse nuzzle|Cat lap sit|Bird perch|Chicken peck|Pig root|Cow graze|Sheep huddle|Deer alert freeze|Bison wallow|Bear fish|Wolf howl|Coyote yip|Cougar stalk|Snake coil strike|Eagle soar|Vulture circle|Crow hop|Turkey strut|Rabbit thump|Dog dig|Dog fetch|Horse roll|Horse kick|Horse drink|Horse eat hay|Dog bark alert|Cat stretch|Bird flap takeoff|Fish jump|Turtle retract|Lizard dart|Frog leap'.split('|');
+const TOWNS=[
+{name:'VALENTINE',x:-1350,y:-1250,w:900,h:700,desc:'Muddy cattle town on the river'},
+{name:'RHODES',x:600,y:-900,w:700,h:600,desc:'Southern town divided by feuds'},
+{name:'BLACKWATER',x:-900,y:600,w:800,h:650,desc:'Busy port town with a bank'},
+{name:'SAINT DENIS',x:1500,y:1200,w:900,h:800,desc:'Humid city of wealth and crime'},
+{name:'STRawBERRY',x:-1500,y:100,w:600,h:500,desc:'Hillside mining town'},
+{name:'TUMBLEWEED',x:1900,y:-1500,w:600,h:500,desc:'Lawless border town'},
+{name:'ARMADILLO',x:1900,y:200,w:550,h:450,desc:'Desert ghost town'},
+{name:'ANNESBURG',x:1300,y:-1900,w:600,h:500,desc:'Coal mining town'},
+{name:'VAN HORN',x:2100,y:900,w:600,h:500,desc:'Oil town on the bay'},
+{name:'EMERALD RANCH',x:-100,y:-100,w:500,h:400,desc:'Cattle ranch & barns'},
+{name:'CALUMET RAVINE',x:-1900,y:-300,w:400,h:400,desc:'Mine camp in the hills'},
+{name:'WAPITI',x:-1900,y:1500,w:400,h:350,desc:'Native settlement & trading post'}];
+const DISTRICTS=[
+{name:'THE HEARTLANDS',minX:-2400,maxX:-450,minY:-2400,maxY:-450},
+{name:'GRIZZLIES WEST',minX:-2400,maxX:-450,minY:-450,maxY:2400},
+{name:'BIG VALLEY',minX:-450,maxX:750,minY:-450,maxY:750},
+{name:'DOWNTOWN & HOSPITALS',minX:-450,maxX:750,minY:-1600,maxY:-450},
+{name:'LEMOYNE BAYOUS',minX:750,maxX:2400,minY:750,maxY:2400},
+{name:'NEW AUSTIN DESERT',minX:750,maxX:2400,minY:-2400,maxY:750}];
+const W=4800,WH=2400;
+function getDistrictAt(x,y){for(const t of TOWNS)if(x>=t.x-t.w/2&&x<=t.x+t.w/2&&y>=t.y-t.h/2&&y<=t.y+t.h/2)return t.name;for(const d of DISTRICTS)if(x>=d.minX&&x<=d.maxX&&y>=d.minY&&y<=d.maxY)return d.name;return y>1900?'GULF OF MEXICO':'THE FRONTIER';}
+/* ============================================================
+   2. AUDIO + SPEECH
+   ============================================================ */
+let audioCtx=null,masterGain=null,sfxGain=null,voiceMuted=false,voiceVol=0.95,lastSpokenTime=0,lastSpokenText='';
+let earRingUntil=0,sfxVol=0.8,lastCampfire=0;
+function initAudio(){if(!audioCtx){const AC=window.AudioContext||window.webkitAudioContext;if(AC){audioCtx=new AC();masterGain=audioCtx.createGain();masterGain.gain.value=0.55;masterGain.connect(audioCtx.destination);sfxGain=audioCtx.createGain();sfxGain.gain.value=0.8;sfxGain.connect(masterGain);}}if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume();}
+function playTone(freq,dur,type='sine',vol=0.2,slideTo=null){if(!audioCtx||!sfxGain)return;const now=audioCtx.currentTime,osc=audioCtx.createOscillator(),g=audioCtx.createGain();osc.type=type;osc.frequency.setValueAtTime(Math.max(25,freq),now);if(slideTo)osc.frequency.exponentialRampToValueAtTime(Math.max(25,slideTo),now+dur);g.gain.setValueAtTime(vol*sfxVol,now);g.gain.exponentialRampToValueAtTime(0.001,now+dur);osc.connect(g);g.connect(sfxGain);osc.start(now);osc.stop(now+dur);}
+function playNoise(dur,vol=0.25,cutoff=1200){if(!audioCtx||!sfxGain)return;const sr=audioCtx.sampleRate,buf=audioCtx.createBuffer(1,Math.max(128,Math.floor(sr*dur)),sr);const d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.exp(-i/(sr*dur*0.42));const src=audioCtx.createBufferSource();src.buffer=buf;const f=audioCtx.createBiquadFilter();f.type='lowpass';f.frequency.value=cutoff;const g=audioCtx.createGain();g.gain.value=vol*sfxVol;src.connect(f);f.connect(g);g.connect(sfxGain);src.start();}
+const SFX={boot_dirt:{f:80,s:40,d:0.06,n:0.05,c:650},boot_wood:{f:120,s:60,d:0.05,n:0.07,c:900},spur_jingle:{f:2400,s:3000,d:0.09,n:0.06,c:5200},hoofbeat:{f:70,s:35,d:0.09,n:0.1,c:420},gallop:{f:60,s:30,d:0.11,n:0.14,c:380},horse_neigh:{f:520,s:260,d:0.45,n:0.16,c:1600},horse_snort:{f:200,s:420,d:0.2,n:0.2,c:1400},flesh_thud:{f:130,s:42,d:0.11,n:0.18,c:850},bone_snap:{f:420,s:140,d:0.08,n:0.28,c:3400},arterial:{f:280,s:520,d:0.16,n:0.22,c:2800},gore_crunch:{f:190,s:65,d:0.18,n:0.32,c:1600},glass_shatter:{f:1800,s:900,d:0.25,n:0.38,c:5400},metal_clang:{f:680,s:320,d:0.24,n:0.18,c:3600},anvil:{f:1100,s:600,d:0.5,n:0.1,c:4200},crate_smash:{f:210,s:85,d:0.19,n:0.28,c:1400},dice_rattle:{f:920,s:1200,d:0.09,n:0.14,c:4200},card_flip:{f:1400,s:2200,d:0.05,n:0.1,c:4600},chip:{f:900,s:1500,d:0.06,n:0.08,c:3800},whiskey_pour:{f:220,s:420,d:0.3,n:0.12,c:1500},piano:{f:262,s:0,d:0.5,n:0.02,c:2200},fiddle:{f:440,s:520,d:0.4,n:0.05,c:2600},banjo:{f:392,s:480,d:0.25,n:0.05,c:3000},whistle:{f:1800,s:2400,d:0.35,n:0.04,c:4800},lasso:{f:600,s:1400,d:0.3,n:0.1,c:3200},whip_crack:{f:1200,s:200,d:0.12,n:0.35,c:5000},tomahawk:{f:300,s:120,d:0.14,n:0.2,c:1800},bow_draw:{f:180,s:260,d:0.3,n:0.08,c:1200},arrow:{f:900,s:1600,d:0.2,n:0.08,c:4000},thunder:{f:70,s:26,d:1.4,n:0.5,c:360},dog_bark:{f:340,s:160,d:0.14,n:0.08,c:1800},coyote_howl:{f:520,s:300,d:0.9,n:0.1,c:1400},owl_hoot:{f:420,s:340,d:0.4,n:0.06,c:1200},crow_caw:{f:700,s:400,d:0.2,n:0.14,c:2200},rattle:{f:2200,s:2800,d:0.2,n:0.12,c:5200},door_creak:{f:180,s:320,d:0.4,n:0.1,c:1200},saloon_door:{f:300,s:200,d:0.2,n:0.15,c:1600},train_horn:{f:170,s:60,d:1.4,n:0.3,c:900},steam:{f:400,s:900,d:0.8,n:0.3,c:2400},chain:{f:800,s:400,d:0.2,n:0.2,c:3000},shackle:{f:600,s:900,d:0.15,n:0.15,c:3200},gavel:{f:180,s:90,d:0.2,n:0.15,c:900},bell:{f:660,s:640,d:1.2,n:0.05,c:2000},coffin:{f:150,s:80,d:0.4,n:0.2,c:800},shovel:{f:220,s:120,d:0.2,n:0.25,c:1200},pickaxe:{f:340,s:180,d:0.18,n:0.2,c:2000},hammer:{f:260,s:140,d:0.12,n:0.18,c:1400},saw:{f:600,s:900,d:0.4,n:0.2,c:2600},axe:{f:280,s:150,d:0.2,n:0.22,c:1600},rope:{f:400,s:800,d:0.2,n:0.1,c:2400},bucket:{f:200,s:300,d:0.2,n:0.15,c:1000},windmill:{f:120,s:90,d:0.6,n:0.1,c:600},coyote:{f:480,s:280,d:1.0,n:0.12,c:1300},bear:{f:120,s:90,d:0.6,n:0.3,c:500},eagle:{f:1400,s:900,d:0.3,n:0.1,c:3600},fish:{f:340,s:120,d:0.18,n:0.22,c:2400},tumbleweed:{f:120,s:60,d:0.4,n:0.15,c:700},spit:{f:600,s:300,d:0.15,n:0.2,c:2000},cough:{f:200,s:120,d:0.2,n:0.2,c:1000},laugh:{f:300,s:200,d:0.4,n:0.1,c:1400},scream:{f:700,s:1100,d:0.5,n:0.2,c:2600},prayer:{f:220,s:180,d:0.8,n:0.04,c:900},cash_ching:{f:1150,s:1650,d:0.14,n:0.04,c:4800},gold_pour:{f:1600,s:2200,d:0.3,n:0.1,c:4600},ricochet:{f:1650,s:620,d:0.18,n:0.06,c:4400},door_slam:{f:110,s:40,d:0.14,n:0.22,c:650},wagon_creak:{f:140,s:90,d:0.5,n:0.15,c:700},gun_cartridge:{f:900,s:1400,d:0.08,n:0.1,c:3600}};
+function sfx(type,variant=null){if(!audioCtx)return;const r=SFX[type]||SFX.flesh_thud;const v=variant!==null?(variant%40):Math.floor(Math.random()*40);const ps=0.82+(v/40)*0.36,m=performance.now()<earRingUntil?0.3:1.0;playTone(r.f*ps,r.d,['sine','triangle','sawtooth','square'][v%4],Math.min(0.28,r.n+0.08)*m,r.s*ps);if(r.c)playNoise(r.d,r.n*m,r.c*ps);}
+function gunshot(w){if(!audioCtx)return;const j=0.92+Math.random()*0.16,m=performance.now()<earRingUntil?0.35:1.0;if(w.scope){playNoise(0.3,0.55*m,2500*j);playTone(150*j,0.25,'sawtooth',0.36*m,36);}else if(w.cat===3){playNoise(0.34,0.6*m,1850*j);playTone(115*j,0.26,'square',0.4*m,28);}else if(w.id==='gatling'){playNoise(0.1,0.3*m,3000*j);playTone(260*j,0.05,'triangle',0.2*m,70);}else if(w.arrow){sfx('arrow');}else if(w.cat===1){playNoise(0.15,0.38*m,2900*j);playTone(230*j,0.09,'triangle',0.25*m,62);}else{playNoise(0.18,0.44*m,2400*j);playTone(180*j,0.12,'sawtooth',0.26*m,50);}}
+function boom(dist){const a=Math.max(0.12,1-dist/950);playNoise(0.9,0.75*a,600);playTone(80,0.8,'sawtooth',0.55*a,22);if(dist<220){earRingUntil=performance.now()+3500;playTone(3800,3.5,'sine',0.16,3600);}}
+const RADIO_STATIONS=['SILENCE','SALOON PIANO','FIDDLE & BANJO','GOSPEL CHOIR','RANGE BALLADS'];
+let radioIdx=1,radioBeat=0;
+function updateMusic(dt){if(player&&player.vehicle&&radioIdx>0){radioBeat-=dt;if(radioBeat<=0){const tempo=radioIdx===2?0.28:radioIdx===1?0.36:0.44;radioBeat=tempo;const st=Math.floor(performance.now()/(tempo*1000))%8;if(radioIdx===1){const n=[262,330,392,494,523];if(st%2===0)playTone(n[st%5],0.4,'triangle',0.05);}else if(radioIdx===2){const n=[196,247,294,330];if(st%2===0)playTone(n[(st/2)%4],0.3,'sawtooth',0.035);if(st===3)playTone(98,0.2,'square',0.03);}else if(radioIdx===3){const n=[330,392,494,587];if(st%4===0)playTone(n[(st/4)%4],0.6,'sine',0.04);}else{const n=[147,175,196,233];if(st%2===0)playTone(n[(st/2)%4],0.5,'triangle',0.04);}if(st===2||st===6)playNoise(0.06,0.05,2600);}return;}
+if(Math.random()<0.012)playTone(60+Math.random()*40,0.5,'sine',0.02);}
+function daylightFrac(){return Math.max(0.12,(Math.sin((worldTime/DAY_CYCLE_LEN)*Math.PI*2-Math.PI/2)+0.35)/1.35);}
+let playerKillCount=0;
+function ctxLine(npc,cat='casual'){const H=['Howdy,','Partner,','Listen here,','Hey stranger,','I reckon,','Tell ya what,','Hold on now,','Well,','Look here,','Son,','Friend,','Careful now,'][Math.floor(Math.random()*12)];const M=['I tell ya,','no doubt,','for sure,','plain as day,','around these parts,','out here in the wild,','every dang day,','right now,'][Math.floor(Math.random()*8)];const t=npc.civType||'';
+if(npc.ageGroup==='Elder')return pick(DLG.elder);
+if(npc.role==='lawman')return pick(DLG.lawman);
+if(GANG_FACTIONS[npc.role]&&npc.role!=='playerGang')return pick(DLG.outlaw);
+if(npc.role==='playerGang'&&cat==='banter')return pick(DLG.outlaw.slice(0,8));
+if(/Prospector|Miner|Quartz|Sluicer|Doodrocker|Shosher|Panner|Assayer/.test(t))return pick(DLG.prospector);
+if(/Preacher|Pastor|Reverend|Father|Minister|Deacon|Missionary|Evangelist/.test(t))return pick(DLG.preacher);
+if(/Doctor|Surgeon|Apothecary|Pharmacist|Nurse|Midwife/.test(t))return pick(DLG.doctor);
+if(/Undertaker|Embalmer|Coffin|Gravedigger|Sexton/.test(t))return pick(DLG.undertaker);
+if(/Blacksmith|Farrier|Wagonwright|Wheelwright|Cobbler|Saddler|Gunsmith|Cooper|Miller|Carpenter/.test(t))return pick(DLG.worker);
+if(/Sheriff|Marshal|Deputy|Constable|Pinkerton|Bounty|Tracker|Posse|Detective/.test(t))return pick(DLG.bounty);
+if(/Bartender|Saloon Keeper|Card Dealer|Poker Player|Blackjack|Roulette|Dice/.test(t))return pick(DLG.bartender);
+if(/Gambler|Card Sharp|Farmer|Speculator|Investor|Broker/.test(t))return pick(DLG.gambler);
+if(/Cowboy|Cowgirl|Trail Hand|Wrangler|Drover|Rancher|Grazier|Cattle/.test(t))return pick(DLG.cowboy);
+if(/Hunter|Trapper|Scout|Tracker|Buffalo|Elk|Bear|Cougar|Fowler|Fisherman/.test(t))return pick(DLG.hunter);
+if(/Preacher|Shaman|Medicine|Hoodoo|Conjure|Witch|Fortune|Palm|Crystal|Medium/.test(t))return pick(DLG.native);
+if(/Drunk|Bar Regular|Panhandler/.test(t))return pick(DLG.drunk);
+if(/Lady|Widow|Seamstress|Dressmaker|Milliner|Cook|Baker|Dairy|Poultry|Midwife/.test(t))return pick(DLG.lady);
+if(/Child|Orphan|Newsboy|Drummer Boy|Errand/.test(t))return pick(DLG.child);
+if(/Soldier|Cavalry|Sergeant|Corporal|Private|Lieutenant|Captain|Major|General|Artillery|Scout/.test(t))return pick(DLG.soldier);
+if(/Bandit|Outlaw|Gunslinger|Gunhand|Gunfighter|Duelist|Pistolero|Rustler|Train Robber|Stagecoach Robber/.test(t))return pick(DLG.bandit);
+if(/Shopkeeper|Merchant|Peddler|Hawker|Trader|Grocer|Butcher|Hardware|Feed/.test(t))return pick(DLG.shop);
+if(/Native|Chief|Warrior|Powder|Dream|Storyteller|Songkeeper/.test(t))return pick(DLG.native);
+if(player.hostage)return pick(DLG.lawman.slice(0,10));
+if(player.bloodStains>0)return pick(DLG.greet.slice(18));
+if(getActiveWeapon().gun&&player.isAiming)return pick(DLG.insult);
+if(playerKillCount>=3&&Math.random()<0.45)return `${H} ${M} everybody talkin' 'bout you droppin' ${playerKillCount} fools, keep your head on a swivel.`;
+if(weather==='dust')return pick(DLG.rumor.slice(10));
+if(playerWantedStars>0)return pick(DLG.lawman);
+return Math.random()<0.4?pick(DLG.rumor):pick(DLG.greet);}
+function pick(a){return a[Math.floor(Math.random()*a.length)];}
+const dialogueBox=document.getElementById('dialogueBox');
+let dlgTimer=null,dlgQueue=[],dlgBusy=false;
+function speakLine(name,gender,line,pos=null,warn=false){dlgQueue.push({name,gender,line,pos,warn});if(!dlgBusy)nextLine();}
+function nextLine(){if(!dlgQueue.length){dlgBusy=false;return;}dlgBusy=true;const{name,gender,line,pos,warn}=dlgQueue.shift();dialogueBox.textContent=(name?`[${name}]: `:'')+line;dialogueBox.className=warn?'warn':'';dialogueBox.style.display='block';clearTimeout(dlgTimer);dlgTimer=setTimeout(()=>{dialogueBox.style.display='none';setTimeout(nextLine,260);},5200);
+if(voiceMuted||!('speechSynthesis'in window))return;const now=performance.now();if(line===lastSpokenText&&now-lastSpokenTime<2200)return;if(now-lastSpokenTime<800&&!warn)return;lastSpokenTime=now;lastSpokenText=line;let vol=voiceVol;if(pos&&player){const d=Math.hypot(pos.x-player.x,pos.y-player.y);if(d>900&&!warn)return;vol*=Math.max(0.12,Math.min(1,1-d/920));}
+try{window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(line);u.pitch=gender==='Female'?(1.1+Math.random()*0.2):(0.72+Math.random()*0.16);u.rate=0.9;u.volume=vol;window.speechSynthesis.speak(u);}catch(e){}}
+/* ============================================================
+   3. CANVAS + TEXTURES
+   ============================================================ */
+const canvas=document.getElementById('gameCanvas');const ctx=canvas.getContext('2d');
+const lightCanvas=document.createElement('canvas');const lightCtx=lightCanvas.getContext('2d');
+let screenW=window.innerWidth,screenH=window.innerHeight,dpr=1;
+function resizeCanvas(){dpr=Math.min(window.devicePixelRatio||1,2);screenW=window.innerWidth;screenH=window.innerHeight;canvas.width=Math.floor(screenW*dpr);canvas.height=Math.floor(screenH*dpr);lightCanvas.width=Math.floor(screenW*0.5);lightCanvas.height=Math.floor(screenH*0.5);}
+window.addEventListener('resize',resizeCanvas);resizeCanvas();
+function bake(size,fn){const c=document.createElement('canvas');c.width=size;c.height=size;const g=c.getContext('2d');fn(g,size);return ctx.createPattern(c,'repeat');}
+const PT_GRASS=bake(128,(g,s)=>{g.fillStyle='#6b7a3a';g.fillRect(0,0,s,s);for(let i=0;i<260;i++){g.fillStyle=i%2?'#5a6830':'#7d8c46';g.fillRect((i*37)%s,(i*61)%s,2,6);}});
+const PT_WHEAT=bake(128,(g,s)=>{g.fillStyle='#c9a84a';g.fillRect(0,0,s,s);for(let i=0;i<220;i++){g.strokeStyle=i%2?'#b08a2e':'#e0c06a';g.lineWidth=1;g.beginPath();const x=(i*43)%s,y=(i*71)%s;g.moveTo(x,y);g.lineTo(x+2,y-9);g.stroke();}});
+const PT_SAND=bake(128,(g,s)=>{g.fillStyle='#d9b877';g.fillRect(0,0,s,s);for(let i=0;i<220;i++){g.fillStyle=i%2?'#c9a866':'#e8c88a';g.fillRect((i*41)%s,(i*73)%s,2,2);}});
+const PT_DIRT=bake(128,(g,s)=>{g.fillStyle='#7a5230';g.fillRect(0,0,s,s);for(let i=0;i<260;i++){g.fillStyle=i%3===0?'#5f3d20':'#8a6038';g.fillRect((i*53)%s,(i*29)%s,2,2);}g.strokeStyle='rgba(40,24,12,0.5)';g.lineWidth=1.5;g.beginPath();g.moveTo(8,22);g.lineTo(48,46);g.lineTo(86,32);g.stroke();});
+const PT_ROCK=bake(128,(g,s)=>{g.fillStyle='#8a7f70';g.fillRect(0,0,s,s);for(let i=0;i<200;i++){g.fillStyle=i%2?'#6e6558':'#a29788';g.fillRect((i*47)%s,(i*89)%s,3,3);}});
+const PT_SNOW=bake(128,(g,s)=>{g.fillStyle='#e8eef2';g.fillRect(0,0,s,s);for(let i=0;i<180;i++){g.fillStyle=i%2?'#d5dfe6':'#f6fafc';g.fillRect((i*31)%s,(i*67)%s,2,2);}});
+const PT_MESA=bake(128,(g,s)=>{g.fillStyle='#b06a3a';g.fillRect(0,0,s,s);for(let i=0;i<120;i++){g.strokeStyle=i%2?'#8a4e26':'#c87e48';g.lineWidth=2;g.beginPath();g.moveTo(0,(i*11)%s);g.lineTo(s,(i*11+6)%s);g.stroke();}});
+const PT_WOOD=bake(96,(g,s)=>{g.fillStyle='#8b5a2b';g.fillRect(0,0,s,s);g.strokeStyle='#5f3d1a';g.lineWidth=2;g.strokeRect(0,0,s,s);g.beginPath();g.moveTo(s/2,0);g.lineTo(s/2,s);g.moveTo(0,s/2);g.lineTo(s,s/2);g.stroke();});
+const PT_PLANK=bake(64,(g,s)=>{g.fillStyle='#9a6a34';g.fillRect(0,0,s,s);g.strokeStyle='#6b4419';g.lineWidth=2;for(let y=0;y<s;y+=16){g.beginPath();g.moveTo(0,y);g.lineTo(s,y);g.stroke();}});
+const PT_BRICK=bake(64,(g,s)=>{g.fillStyle='#9a4a30';g.fillRect(0,0,s,s);g.strokeStyle='#c8b090';g.lineWidth=1.5;for(let y=0;y<s;y+=16){g.beginPath();g.moveTo(0,y);g.lineTo(s,y);g.stroke();}for(let y=0;y<s;y+=16)for(let x=(y%32===0?0:16);x<s;x+=32){g.beginPath();g.moveTo(x,y);g.lineTo(x,y+16);g.stroke();}});
+const PT_STONE=bake(64,(g,s)=>{g.fillStyle='#7a7268';g.fillRect(0,0,s,s);g.strokeStyle='#5a544c';g.lineWidth=1.5;for(let y=0;y<s;y+=20){g.beginPath();g.moveTo(0,y);g.lineTo(s,y);g.stroke();}for(let y=0;y<s;y+=20)for(let x=(y%40===0?0:20);x<s;x+=40){g.beginPath();g.moveTo(x,y);g.lineTo(x,y+20);g.stroke();}});
+const PT_ADOBE=bake(64,(g,s)=>{g.fillStyle='#c8a06a';g.fillRect(0,0,s,s);for(let i=0;i<80;i++){g.fillStyle='rgba(150,110,70,0.4)';g.fillRect((i*29)%s,(i*53)%s,3,2);}});
+const PT_CACTUS=bake(128,(g,s)=>{g.fillStyle='#d9b877';g.fillRect(0,0,s,s);for(let i=0;i<14;i++){const x=(i*67)%s,y=(i*43)%s;g.fillStyle='#3f6b3a';g.fillRect(x,y,6,22);g.fillRect(x-6,y+6,6,5);g.fillRect(x+6,y+10,6,5);}});
+const PT_FOREST=bake(128,(g,s)=>{g.fillStyle='#3a5230';g.fillRect(0,0,s,s);for(let i=0;i<160;i++){g.fillStyle=i%2?'#2c4024':'#4a6640';g.beginPath();g.arc((i*37)%s,(i*61)%s,6+(i%4),0,7);g.fill();}});
+/* ============================================================
+   4. WORLD / NAV / A* / BUILDINGS / TRAIN
+   ============================================================ */
+let worldTime=720;const DAY_CYCLE_LEN=1800;
+let weather='clear',weatherTimer=240,gameStarted=false,timeScale=1.0;
+let deadEye=100,isDeadEye=false,crashSlow=0,crashSlowOn=true;
+const buildings=[],solidRects=[],interactables=[],lamps=[],trees=[],cacti=[],rocks=[],fences=[],wagons=[],barrels=[],crates=[],campfires=[],signs=[],posters=[],fencesLong=[],tumbleweeds=[],birds=[],fish=[],bushes=[],flowers=[],bones=[],skulls=[],carts=[],hay=[],silos=[],windmills=[],wells=[],troughs=[],hitchPosts=[],corral=[],teepees=[],caves=[],mines=[],forts=[],missions=[],pueblos=[],statues=[],flags=[],dock=[],lighthouse=[],hotSprings=[],waterfalls=[],geysers=[],mesas=[],buttes=[],canyons=[],graveYards=[],gallows=[],jails=[],churches=[],schools=[],newspapers=[],telegraphs=[],banks=[],hotels=[],theaters=[],brothels=[],gambling=[],blacksmiths=[],gunsmiths=[],generalStores=[],feedStores=[],stables=[],undertakers=[],doctors=[],barbers=[],baths=[],tattoo=[],pokerTables=[],danceHalls=[],saloons=[],barCounters=[],pianos=[],stages=[],coffins=[],mineCarts=[],oilDerricks=[],trainStops=[],telegraphPoles=[],milestones=[],wantedBoard=[],governors=[],treesFallen=[],logs=[],rocksBig=[],boulders=[],stumps=[],deadTrees=[],cactusBig=[],yucca=[],sagebrush=[],grassTuft=[],mushroom=[],web=[],vultureNest=[],rattlesnake=[],scorpion=[],lizard=[],turtle=[],beehive=[],birdNest=[],otter=[],beaverDam=[],cabinOld=[],shack=[],leanTo=[],ruins=[],adobeWall=[],wellStone=[],irrig=[],ditch=[],dam=[],bridge=[],ford=[],ferry=[],buoy=[],anchor=[],shipwreck=[],reef=[],kelp=[],driftwood=[],tidepool=[],sandDune=[],blowhole=[],arch=[],spire=[],hoodoo=[],slotCanyon=[],petro=[],pithouse=[],sweatLodge=[],dryFall=[],arroyo=[],playa=[],saltFlat=[],lava=[],obsidian=[],crater=[],mesaTop=[],canyonRim=[],overhang=[],cavePaint=[],totem=[],graveMarker=[],cross=[],angelStatue=[],fenceWire=[],gate=[],postRider=[],saddleRack=[],bitBox=[],feedBin=[],waterTank=[],chute=[],squeeze=[],dipping=[],branding=[],ropeHitch=[],saddleBlank=[],bedroll=[],messWagon=[],cookPot=[],coffeePot=[],dutchOven=[],griddle=[],sifter=[],pan=[],rocker=[],sluice=[],headframe=[],adit=[],winze=[],stopper=[],timberSet=[],oreBin=[],tramway=[],flume=[],penstock=[],tailings=[],slag=[],prospect=[],claimStake=[],assayOffice=[],mint=[],bullion=[],dynamite=[],powderMag=[],lampShed=[],stableShed=[],tackRoom=[],hayBarn=[],grainBin=[],silo=[],cornCribs=[],pumpkin=[],orchard=[],vine=[],berry=[],herb=[],flowerBed=[],compost=[],manure=[],plow=[],harrow[],seeder=[],reaper=[],thresher=[],baler=[],rake=[],cultivator=[],weeder=[],irrigPivot=[],sprinkler=[],fencePost=[],barbWire=[],gateHinge=[],latch=[],padlock=[],chain=[],ropeCoil=[],lassoCoil=[],whipRack=[],spurRack[],saddleTree=[],blanketStack=[],hideRack=[],meatHook=[],smokehouse=[],saltBarrel=[],curePit=[],iceHouse=[],iceSaw=[],wagonTire=[],spokeBox=[],hubLathe[],anvilSet=[],forgeSet[],quenchTub[],troughWater=[],slackTub[],grindstone[],bellowsSet[],coalPile[],cokePile[],orePile[],limeKiln[],charcoalClamp[],tarKiln[],potKiln[],glassFurnace[],crucible[],ingotMold[],wireDraw[],chainAnvil[],swageBlock[],fulleringHors[],stakeHors[],hardieTool[],crossPein[],ballPein[],drillingHors[],mortiser[],tongsSet[],forksSet[],shovelSet[],rakeSet[],hammerSet[],fileSet[],chiselSet[],punchSet[],dieSet[],tapSet[],reamerSet[],screwplate[],viseSet[],clampSet[],squareSet[],levelSet[],plumbSet[],chalkLine[],compassSet[],sextantSet[],theodoliteSet[],chainSet[],rodSet[],stakeSet[],markerSet[],mapCase[],inkSet[],penSet[],paperStack[],typeCase[],pressBed[],pressFrame[],inkRoller[],cuttingMat[],stoneSet[],frisketSet[],chaseSet[],quoinsSet[],greekSet[],furnitureSet[],galleySet[],bedstoneSet[],tympanSet[],cotterSet[],inkTable[],paperTable[],dryingRack[],proofSet[],binderySet[],sewingFrame[],gluePot[],pressNip[],ploughSet[],guillotineSet[],trimmerSet[],edgeGilder[],toolCase[]
+];
+const NAV_MIN=-WH,NAV_CELL=60,NAV_N=Math.floor(W/NAV_CELL);
+const navGrid=new Uint8Array(NAV_N*NAV_N);
+function markNav(x,y,w,h){const x0=Math.max(0,Math.floor((x-NAV_MIN)/NAV_CELL)),x1=Math.min(NAV_N-1,Math.floor((x+w-NAV_MIN)/NAV_CELL));const y0=Math.max(0,Math.floor((y-NAV_MIN)/NAV_CELL)),y1=Math.min(NAV_N-1,Math.floor((y+h-NAV_MIN)/NAV_CELL));for(let gx=x0;gx<=x1;gx++)for(let gy=y0;gy<=y1;gy++)navGrid[gx*NAV_N+gy]=1;}
+function aStar(sx,sy,tx,ty,maxIter=1600){const gx0=Math.max(0,Math.min(NAV_N-1,Math.floor((sx-NAV_MIN)/NAV_CELL)));const gy0=Math.max(0,Math.min(NAV_N-1,Math.floor((sy-NAV_MIN)/NAV_CELL)));const gx1=Math.max(0,Math.min(NAV_N-1,Math.floor((tx-NAV_MIN)/NAV_CELL)));const gy1=Math.max(0,Math.min(NAV_N-1,Math.floor((ty-NAV_MIN)/NAV_CELL)));if(gx0===gx1&&gy0===gy1)return[{x:tx,y:ty}];const open=[{x:gx0,y:gy0,g:0,f:Math.abs(gx1-gx0)+Math.abs(gy1-gy0),p:null}];const closed=new Set();const dirs=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];let iters=0,best=open[0];while(open.length&&iters<maxIter){iters++;let bi=0;for(let i=1;i<open.length;i++)if(open[i].f<open[bi].f)bi=i;const cur=open.splice(bi,1)[0];const key=cur.x*NAV_N+cur.y;if(closed.has(key))continue;closed.add(key);if(Math.abs(cur.x-gx1)+Math.abs(cur.y-gy1)<Math.abs(best.x-gx1)+Math.abs(best.y-gy1))best=cur;if(cur.x===gx1&&cur.y===gy1){best=cur;break;}for(const[dx,dy]of dirs){const nx=cur.x+dx,ny=cur.y+dy;if(nx<0||ny<0||nx>=NAV_N||ny>=NAV_N)continue;const nk=nx*NAV_N+ny;if(closed.has(nk))continue;if(navGrid[nk]===1&&!(nx===gx1&&ny===gy1))continue;const g=cur.g+(dx&&dy?1.414:1);open.push({x:nx,y:ny,g,f:g+Math.abs(gx1-nx)+Math.abs(gy1-ny),p:cur});}}
+const path=[];let n=best;while(n&&n.p){path.unshift({x:NAV_MIN+(n.x+0.5)*NAV_CELL,y:NAV_MIN+(n.y+0.5)*NAV_CELL});n=n.p;}path.push({x:tx,y:ty});return path;}
+function solid(x,y,w,h,block=true,extra={}){const r={x,y,w,h,blockBullets:block,broken:false,...extra};solidRects.push(r);return r;}
+function enterable(cfg){const{id,title,x,y,w,h,wallColor='#8b5a2b',roofColor='#4a2f1a',doorSide='S',signColor='#d4a04a',hasCounter=true,bulletproof=false,hasFridge=false,onInteract,actionLabel,kind='shop'}=cfg;const wt=14,dw=56;const aw=(wx,wy,ww,wh)=>{solid(wx,wy,ww,wh,true);markNav(wx,wy,ww,wh);};
+if(doorSide==='S'){aw(x,y,w,wt);aw(x,y,wt,h);aw(x+w-wt,y,wt,h);const sw=(w-dw)/2;aw(x,y+h-wt,sw,wt);aw(x+w-sw,y+h-wt,sw,wt);}
+else if(doorSide==='N'){aw(x,y+h-wt,w,wt);aw(x,y,wt,h);aw(x+w-wt,y,wt,h);const sw=(w-dw)/2;aw(x,y,sw,wt);aw(x+w-sw,y,sw,wt);}
+else if(doorSide==='W'){aw(x+w-wt,y,wt,h);aw(x,y,w,wt);aw(x,y+h-wt,w,wt);const sh=(h-dw)/2;aw(x,y,wt,sh);aw(x,y+h-sh,wt,sh);}
+else{aw(x,y,wt,h);aw(x,y,w,wt);aw(x,y+h-wt,w,wt);const sh=(h-dw)/2;aw(x+w-wt,y,wt,sh);aw(x+w-wt,y+h-sh,wt,sh);}
+const doorX=doorSide==='W'?x+wt/2:doorSide==='E'?x+w-wt/2:x+w/2;const doorY=doorSide==='N'?y+wt/2:doorSide==='S'?y+h-wt/2:y+h/2;
+let counter=null,anchor=null;
+if(hasCounter){const cw=doorSide==='N'||doorSide==='S'?w*0.54:24;const ch=doorSide==='N'||doorSide==='S'?24:h*0.54;const cx=doorSide==='W'?x+w*0.64:doorSide==='E'?x+w*0.22:x+w/2-cw/2;const cy=doorSide==='S'?y+h*0.26:doorSide==='N'?y+h*0.60:y+h/2-ch/2;counter={x:cx,y:cy,w:cw,h:ch,bulletproof};solid(cx,cy,cw,ch,true);anchor={x:doorSide==='W'?cx+cw+14:doorSide==='E'?cx-14:cx+cw/2,y:doorSide==='S'?cy-14:doorSide==='N'?cy+ch+14:cy+ch/2};}
+const props=[];const seed=Math.abs(Math.floor(x*7+y*13));for(let i=0;i<6;i++){const px=x+22+((seed+i*47)%Math.max(24,w-68));const py=y+22+((seed+i*83)%Math.max(24,h-68));if(counter&&Math.abs(px-counter.x)<42&&Math.abs(py-counter.y)<42)continue;if(Math.hypot(px-doorX,py-doorY)<62)continue;props.push({x:px,y:py,w:24+(i%2)*10,h:18,color:['#6b4423','#8b5a1a','#4a5568','#8b0000'][(seed+i)%4],isFridge:hasFridge&&i===0});}
+const b={id,title,x,y,w,h,wallColor,roofColor,roofAlpha:1,doorSide,doorX,doorY,doorOpen:0,signColor,counter,anchor,props,center:{x:x+w/2,y:y+h/2},kind,desc:actionLabel||title};buildings.push(b);
+if(onInteract)interactables.push({x:counter?counter.x+counter.w/2:x+w/2,y:counter?counter.y+counter.h/2+(doorSide==='N'?-26:26):y+h/2,r:58,label:actionLabel||`[E] ${title}`,action:onInteract,kind});
+return b;}
+const roadXs=[-1800,-1050,-300,450,1200,1950],roadYs=[-1800,-1050,-300,450,1200,1950];
+const RIVER=[[-2400,-1500],[-1600,-900],[-900,-400],[-200,200],[500,700],[1200,1100],[1900,1600],[2400,2100]];
+const TRAIN_PATH=[[2100,-2300],[2100,900],[900,900],[900,-2300]];
+const train={t:0,speed:170,baseSpeed:170,playerIn:false,cars:5,spacing:115,stopped:false};
+let trainSeg=[],trainPerim=0;
+function computeTrain(){trainSeg=[];trainPerim=0;for(let i=0;i<TRAIN_PATH.length;i++){const a=TRAIN_PATH[i],b=TRAIN_PATH[(i+1)%TRAIN_PATH.length];const l=Math.hypot(b[0]-a[0],b[1]-a[1]);trainSeg.push(l);trainPerim+=l;}}
+function trainAt(d){d=((d%trainPerim)+trainPerim)%trainPerim;let acc=0;for(let i=0;i<4;i++){if(d<=acc+trainSeg[i]){const a=TRAIN_PATH[i],b=TRAIN_PATH[(i+1)%4];const f=(d-acc)/trainSeg[i];return{x:a[0]+(b[0]-a[0])*f,y:a[1]+(b[1]-a[1])*f,ang:Math.atan2(b[1]-a[1],b[0]-a[0])};}acc+=trainSeg[i];}return{x:TRAIN_PATH[0][0],y:TRAIN_PATH[0][1],ang:0};}
+function buildWorld(){
+solid(-WH,-WH,W,28,true,{border:true});solid(-WH,-WH,28,W,true,{border:true});solid(WH-28,-WH,28,W,true,{border:true});solid(-WH,WH-28,W,28,true,{border:true});
+// ---- VALENTINE ----
+enterable({id:'val_saloon',title:'VALENTINE SALOON',signColor:'#d4a04a',x:-1600,y:-1300,w:230,h:170,wallColor:'#8b5a2b',roofColor:'#5a3a1a',doorSide:'S',hasFridge:true,actionLabel:'[E] Saloon — Whiskey, Poker & Brawls',onInteract:()=>openShop('saloon'),kind:'saloon'});
+enterable({id:'val_hotel',title:'VALentine HOTEL',signColor:'#e8c56a',x:-1300,y:-1300,w:200,h:160,wallColor:'#9a4a30',roofColor:'#6b2a1a',doorSide:'S',actionLabel:'[E] Hotel Room — Save & Rest',onInteract:()=>{saveGame();player.hp=player.maxHp;showCenterBanner('ROOM RENTED. FULLY RESTED (-$10)',2200);cash-=10;updateCashHud();},kind:'hotel'});
+enterable({id:'val_bank',title:'VALENTINE BANK',signColor:'#e8c56a',x:-1600,y:-1000,w:230,h:170,wallColor:'#7a7268',roofColor:'#4a453e',doorSide:'S',bulletproof:true,actionLabel:'[E] Rob the Bank Vault',onInteract:()=>startBankRobbery(),kind:'bank'});
+enterable({id:'val_sheriff',title:'SHERIFF OFFICE & JAIL',signColor:'#5aa0e0',x:-1300,y:-1000,w:200,h:170,wallColor:'#6b4423',roofColor:'#3a2412',doorSide:'S',actionLabel:'[E] Turn In Bounties / Pay Bail',onInteract:()=>openShop('sheriff'),kind:'sheriff'});
+enterable({id:'val_general',title:"WELLS & CO. GENERAL STORE",signColor:'#4ade80',x:-1900,y:-1150,w:210,h:160,wallColor:'#8b5a2b',roofColor:'#5a3a1a',doorSide:'E',hasFridge:true,actionLabel:'[E] Buy Provisions & Ammo',onInteract:()=>openShop('store'),kind:'store'});
+enterable({id:'val_black',title:'BLACKSMITH & WAGON SHOP',signColor:'#a0a0a0',x:-1900,y:-880,w:200,h:150,wallColor:'#6b4423',roofColor:'#3a2412',doorSide:'E',actionLabel:'[E] Shoe Horse / Repair Wagon',onInteract:()=>openShop('black'),kind:'black'});
+enterable({id:'val_livery',title:'LIVERY STABLES',signColor:'#b8860b',x:-1600,y:-700,w:240,h:170,wallColor:'#8b5a2b',roofColor:'#5a3a1a',doorSide:'N',actionLabel:'[E] Buy / Trade Horses',onInteract:()=>openShop('stable'),kind:'stable'});
+enterable({id:'val_doctor',title:'DR. QUACKENBUSH',signColor:'#f8fafc',x:-1300,y:-700,w:190,h:150,wallColor:'#c8b090',roofColor:'#6b5a45',doorSide:'N',actionLabel:'[E] Doctor — Heal Wounds',onInteract:()=>useDoctor(),kind:'doctor'});
+enterable({id:'val_undertaker',title:'UNDERTAKER & CASKET SHOP',signColor:'#8a7f70',x:-1900,y:-650,w:180,h:140,wallColor:'#5a4a38',roofColor:'#2f2418',doorSide:'E',actionLabel:'[E] Buy a Coffin (Dark Humor)',onInteract:()=>{if(cash>=40){cash-=40;showCenterBanner('COFFIN PURCHASED. Who\'s it for?',2200);updateCashHud();}},kind:'shop'});
+enterable({id:'val_barber',title:'BOWEN\'S BARBER',signColor:'#c084fc',x:-1050,y:-1150,w:170,h:130,wallColor:'#9a4a30',roofColor:'#6b2a1a',doorSide:'E',actionLabel:'[E] Shave & Haircut ($15)',onInteract:()=>washAndCut('Fresh Shave'),kind:'barber'});
+enterable({id:'val_church',title:'GRACE CHURCH',signColor:'#f5f5dc',x:-1050,y:-900,w:220,h:180,wallColor:'#e8dcc8',roofColor:'#6b5a45',doorSide:'W',hasCounter:false,actionLabel:'[E] Church — Pray (Honor+)',onInteract:()=>{honor=Math.min(100,honor+8);showCenterBanner('YOU ATTENDED SERVICE. HONOR UP.',2200);speakLine('PREACHER','Male',pick(DLG.preacher),null);},kind:'church'});
+enterable({id:'val_newspaper',title:'THE VALENTINE HERALD',signColor:'#a0a0a0',x:-750,y:-1150,w:190,h:150,wallColor:'#8b5a2b',roofColor:'#5a3a1a',doorSide:'S',actionLabel:'[E] Read the News / Post a Wanted',onInteract:()=>{showCenterBanner('HEADLINE: "MARSHAL SWears POSSE RIDES AT DAWN"',3000);speakLine('EDITOR','Male',pick(DLG.worker),null);},kind:'shop'});
+enterable({id:'val_telegraph',title:'WESTERN UNION TELEGRAPH',signColor:'#5aa0e0',x:-750,y:-900,w:180,h:140,wallColor:'#7a7268',roofColor:'#4a453e',doorSide:'W',actionLabel:'[E] Send Telegram (Open Missions)',onInteract:()=>openMissionsApp(),kind:'shop'});
+enterable({id:'val_gun',title:'ARMORY & GUN WORKS',signColor:'#8b0000',x:-1050,y:-700,w:220,h:170,wallColor:'#6b4423',roofColor:'#3a2412',doorSide:'N',actionLabel:'[E] Buy Weapons & Armor',onInteract:()=>openShop('gun'),kind:'gun'});
+// ---- RHODES ----
+enterable({id:'rho_saloon',title:'RHODES SALOON',signColor:'#d4a04a',x:400,y:-1000,w:220,h:160,wallColor:'#8b5a2b',roofColor:'#5a3a1a',doorSide:'S',hasFridge:true,actionLabel:'[E] Saloon',onInteract:()=>openShop('saloon'),kind:'saloon'});
+enterable({id:'rho_bank',title:'RHODES STATE BANK',signColor:'#e8c56a',x:700,y:-1000,w:230,h:170,wallColor:'#7a7268',roofColor:'#4a453e',doorSide:'S',bulletproof:true,actionLabel:'[E] Rob the Bank',onInteract:()=>startBankRobbery(),kind:'bank'});
+enterable({id:'rho_sheriff',title:'RHODES SHERIFF',signColor:'#5aa0e0',x:400,y:-750,w:200,h:160,wallColor:'#6b4423',roofColor:'#3a2412',doorSide:'N',actionLabel:'[E] Turn In Bounties',onInteract:()=>openShop('sheriff'),kind:'sheriff'});
+enterable({id:'rho_store',title:'RHODES DRY GOODS',signColor:'#4ade80',x:700,y:-750,w:200,h:160,wallColor:'#8b5a2b',roofColor:'#5a3a1a',doorSide:'N',hasFridge:true,actionLabel:'[E] Buy Provisions',onInteract:()=>openShop('store'),kind:'store'});
+enterable({id:'rho_hotel',title:'RHODES GRAND HOTEL',signColor:'#e8c56a',x:950,y:-900,w:220,h:180,wallColor:'#9a4a30',roofColor:'#6b2a1a',doorSide:'W',actionLabel:'[E] Hotel — Save & Rest',onInteract:()=>{saveGame();player.hp=player.maxHp;cash-=10;updateCashHud();showCenterBanner('SUITE RENTED. RESTED.',2200);},kind:'hotel'});
+enterable({id:'rho_theater',title:'OPERA HOUSE',signColor:'#c084fc',x:250,y:-850,w:230,h:180,wallColor:'#8b0000',roofColor:'#5a0000',doorSide:'E',actionLabel:'[E] Watch the Show (Honor+)',onInteract:()=>{if(cash>=20){cash-=20;updateCashHud();honor=Math.min(100,honor+4);showCenterBanner('A FINE PERFORMANCE. HONOR UP.',2400);speakLine('SINGER','Female',pick(DLG.lady),null);}},kind:'theater'});
+enterable({id:'rho_gambling',title:'GAMBLING HALL',signColor:'#e8c56a',x:950,y:-650,w:220,h:170,wallColor:'#4a2f1a',roofColor:'#2f1a0f',doorSide:'W',actionLabel:'[E] Poker / Blackjack / Dice',onInteract:()=>openGambling(),kind:'gamble'});
+enterable({id:'rho_gun',title:'GUNSMITH',signColor:'#8b0000',x:250,y:-600,w:200,h:160,wallColor:'#6b4423',roofColor:'#3a2412',doorSide:'E',actionLabel:'[E] Buy Weapons',onInteract:()=>openShop('gun'),kind:'gun'});
+// ---- BLACKWATER ----
+enterable({id:'bw_saloon',title:'BLACKWATER SALOON',signColor:'#d4a04a',x:-1100,y:400,w:230,h:170,wallColor:'#8b5a2b',roofColor:'#5a3a1a',doorSide:'S',hasFridge:true,actionLabel:'[E] Saloon',onInteract:()=>openShop('saloon'),kind:'saloon'});
+enterable({id:'bw_bank',title:'BLACKWATER CITY BANK',signColor:'#e8c56a',x:-800,y:400,w:240,h:180,wallColor:'#7a7268',roofColor:'#4a453e',doorSide:'S',bulletproof:true,actionLabel:'[E] Rob the Bank',onInteract:()=>startBankRobbery(),kind:'bank'});
+enterable({id:'bw_hotel',title:'HOTEL BLACKWATER',signColor:'#e8c56a',x:-1100,y:700,w:220,h:180,wallColor:'#9a4a30',roofColor:'#6b2a1a',doorSide:'N',actionLabel:'[E] Hotel — Save',onInteract:()=>{saveGame();player.hp=player.maxHp;cash-=10;updateCashHud();},kind:'hotel'});
+enterable({id:'bw_sheriff',title:'BLACKWATER MARSHAL',signColor:'#5aa0e0',x:-800,y:700,w:210,h:170,wallColor:'#6b4423',roofColor:'#3a2412',doorSide:'N',actionLabel:'[E] Bounties & Bail',onInteract:()=>openShop('sheriff'),kind:'sheriff'});
+enterable({id:'bw_store',title:'HARDWARE & FEED',signColor:'#4ade80',x:-550,y:550,w:210,h:160,wallColor:'#8b5a2b',roofColor:'#5a3a1a',doorSide:'W',hasFridge:true,actionLabel:'[E] Buy Supplies',onInteract:()=>openShop('store'),kind:'store'});
+enterable({id:'bw_gun',title:'FIREARMS EXCHANGE',signColor:'#8b0000',x:-550,y:850,w:210,h:170,wallColor:'#6b4423',roofColor:'#3a2412',doorSide:'W',actionLabel:'[E] Buy Weapons',onInteract:()=>openShop('gun'),kind:'gun'});
+enterable({id:'bw_dock',title:'DOCK MASTER & FERRY',signColor:'#5aa0e0',x:-200,y:900,w:200,h:150,wallColor:'#8b5a2b',roofColor:'#5a3a1a',doorSide:'S',actionLabel:'[E] Ferry to Saint Denis',onInteract:()=>{if(cash>=25){cash-=25;updateCashHud();player.x=1300;player.y=1100;showCenterBanner('FERRY RIDE COMPLETE.',2200);}},kind:'shop'});
+// ---- SAINT DENIS ----
+enterable({id:'sd_saloon',title:'SALOOON DU MONDE',signColor:'#d4a04a',x:1300,y:1000,w:230,h:170,wallColor:'#8b5a2b',roofColor:'#5a3a1a',doorSide:'N',hasFridge:true,actionLabel:'[E] Saloon',onInteract:()=>openShop('saloon'),kind:'saloon'});
+enterable({id:'sd_bank',title:'SAINT DENIS TRUST',signColor:'#e8c56a',x:1600,y:1000,w:250,h:180,wallColor:'#7a7268',roofColor:'#4a453e',doorSide:'N',bulletproof:true,actionLabel:'[E] Rob the Bank',onInteract:()=>startBankRobbery(),kind:'bank'});
+enterable({id:'sd_hotel',title:'GRAND ORLEANS HOTEL',signColor:'#e8c56a',x:1300,y:1350,w:230,h:180,wallColor:'#c8a06a',roofColor:'#8a5a2a',doorSide:'S',actionLabel:'[E] Hotel — Save',onInteract:()=>{saveGame();player.hp=player.maxHp;cash-=15;updateCashHud();},kind:'hotel'});
+enterable({id:'sd_sheriff',title:'LAW OFFICE & CELL',signColor:'#5aa0e0',x:1600,y:1350,w:220,h:170,wallColor:'#6b4423',roofColor:'#3a2412',doorSide:'S',actionLabel:'[E] Bounties & Bail',onInteract:()=>openShop('sheriff'),kind:'sheriff'});
+enterable({id:'sd_gambling',title:'THE GAMBLING PALACE',signColor:'#c084fc',x:1900,y:1150,w:240,h:180,wallColor:'#4a2f1a',roofColor:'#2f1a0f',doorSide:'W',actionLabel:'[E] High Stakes Gambling',onInteract:()=>openGambling(),kind:'gamble'});
+enterable({id:'sd_brothel',title:'CALYPSO HOUSE',signColor:'#c084fc',x:1150,y:1200,w:220,h:170,wallColor:'#8b0000',roofColor:'#5a0000',doorSide:'E',actionLabel:'[E] Enter the House',onInteract:()=>openShop('brothel'),kind:'brothel'});
+enterable({id:'sd_store',title:'IMPORT & PROVISIONS',signColor:'#4ade80',x:1900,y:850,w:210,h:160,wallColor:'#c8a06a',roofColor:'#8a5a2a',doorSide:'W',hasFridge:true,actionLabel:'[E] Buy Supplies',onInteract:()=>openShop('store'),kind:'store'});
+enterable({id:'sd_gun',title:'GUN & SADDLE WORKS',signColor:'#8b0000',x:1300,y:800,w:210,h:160,wallColor:'#6b4423',roofColor:'#3a2412',doorSide:'N',actionLabel:'[E] Buy Weapons',onInteract:()=>openShop('gun'),kind:'gun'});
+enterable({id:'sd_doctor',title:'BAYOU CLINIC',signColor:'#f8fafc',x:1600,y:800,w:200,h:160,wallColor:'#c8b090',roofColor:'#6b5a45',doorSide:'N',actionLabel:'[E] Doctor',onInteract:()=>useDoctor(),kind:'doctor'});
+// ---- TUMBLEWEED ----
+enterable({id:'tw_saloon',title:'TUMBLEWEED SALOON',signColor:'#d4a04a',x:1750,y:-1600,w:220,h:160,wallColor:'#8b5a2b',roofColor:'#5a3a1a',doorSide:'S',hasFridge:true,actionLabel:'[E] Saloon',onInteract:()=>openShop('saloon'),kind:'saloon'});
+enterable({id:'tw_gun',title:'GUN SHOP',signColor:'#8b0000',x:2000,y:-1600,w:200,h:160,wallColor:'#6b4423',roofColor:'#3a2412',doorSide:'S',actionLabel:'[E] Buy Weapons',onInteract:()=>openShop('gun'),kind:'gun'});
+enterable({id:'tw_sheriff',title:'MARSHAL\'S OFFICE',signColor:'#5aa0e0',x:1750,y:-1350,w:200,h:160,wallColor:'#6b4423',roofColor:'#3a2412',doorSide:'N',actionLabel:'[E] Bounties',onInteract:()=>openShop('sheriff'),kind:'sheriff'});
+enterable({id:'tw_store',title:'GENERAL STORE',signColor:'#4ade80',x:2000,y:-1350,w:200,h:160,wallColor:'#8b5a2b',roofColor:'#5a3a1a',doorSide:'N',hasFridge:true,actionLabel:'[E] Supplies',onInteract:()=>openShop('store'),kind:'store'});
+// ---- ARMADILLO ----
+enterable({id:'ar_saloon',title:'ARMADILLO SALOON',signColor:'#d4a04a',x:1800,y:100,w:210,h:160,wallColor:'#8b5a2b',roofColor:'#5a3a1a',doorSide:'S',hasFridge:true,actionLabel:'[E] Saloon',onInteract:()=>openShop('saloon'),kind:'saloon'});
+enterable({id:'ar_doctor',title:'CHOLERA CLINIC',signColor:'#f8fafc',x:2050,y:100,w:190,h:150,wallColor:'#c8b090',roofColor:'#6b5a45',doorSide:'W',actionLabel:'[E] Doctor',onInteract:()=>useDoctor(),kind:'doctor'});
+enterable({id:'ar_sheriff',title:'DEAD MARSHAL OFFICE',signColor:'#5aa0e0',x:1800,y:350,w:190,h:150,wallColor:'#6b4423',roofColor:'#3a2412',doorSide:'N',actionLabel:'[E] Bounties',onInteract:()=>openShop('sheriff'),kind:'sheriff'});
+enterable({id:'ar_store',title:'DESERT TRADING POST',signColor:'#4ade80',x:2050,y:350,w:190,h:150,wallColor:'#c8a06a',roofColor:'#8a5a2a',doorSide:'N',hasFridge:true,actionLabel:'[E] Supplies',onInteract:()=>openShop('store'),kind:'store'});
+// ---- ANNESBURG ----
+enterable({id:'an_saloon',title:'MINER\'S SALOON',signColor:'#d4a04a',x:1200,y:-2000,w:210,h:160,wallColor:'#8b5a2b',roofColor:'#5a3a1a',doorSide:'S',hasFridge:true,actionLabel:'[E] Saloon',onInteract:()=>openShop('saloon'),kind:'saloon'});
+enterable({id:'an_store',title:'COMPANY STORE',signColor:'#4ade80',x:1450,y:-2000,w:210,h:160,wallColor:'#8b5a2b',roofColor:'#5a3a1a',doorSide:'S',hasFridge:true,actionLabel:'[E] Supplies (Scrip)',onInteract:()=>openShop('store'),kind:'store'});
+enterable({id:'an_gun',title:'MINE ARMORY',signColor:'#8b0000',x:1200,y:-1750,w:200,h:160,wallColor:'#6b4423',roofColor:'#3a2412',doorSide:'N',actionLabel:'[E] Buy Weapons',onInteract:()=>openShop('gun'),kind:'gun'});
+// ---- STRAWBERRY ----
+enterable({id:'st_saloon',title:'STRawBERRY SALOON',signColor:'#d4a04a',x:-1600,y:0,w:210,h:160,wallColor:'#8b5a2b',roofColor:'#5a3a1a',doorSide:'S',hasFridge:true,actionLabel:'[E] Saloon',onInteract:()=>openShop('saloon'),kind:'saloon'});
+enterable({id:'st_gun',title:'GUN & ASSAY',signColor:'#8b0000',x:-1350,y:0,w:200,h:160,wallColor:'#6b4423',roofColor:'#3a2412',doorSide:'S',actionLabel:'[E] Buy Weapons',onInteract:()=>openShop('gun'),kind:'gun'});
+enterable({id:'st_store',title:'PROSPECTOR\'S SUPPLY',signColor:'#4ade80',x:-1600,y:250,w:200,h:160,wallColor:'#8b5a2b',roofColor:'#5a3a1a',doorSide:'N',hasFridge:true,actionLabel:'[E] Pans & Picks',onInteract:()=>openShop('store'),kind:'store'});
+// ---- VAN HORN ----
+enterable({id:'vh_saloon',title:'OIL FIELD SALOON',signColor:'#d4a04a',x:1950,y:800,w:210,h:160,wallColor:'#8b5a2b',roofColor:'#5a3a1a',doorSide:'N',hasFridge:true,actionLabel:'[E] Saloon',onInteract:()=>openShop('saloon'),kind:'saloon'});
+enterable({id:'vh_store',title:'DERRICK SUPPLY',signColor:'#4ade80',x:2200,y:800,w:200,h:160,wallColor:'#8b5a2b',roofColor:'#5a3a1a',doorSide:'N',hasFridge:true,actionLabel:'[E] Supplies',onInteract:()=>openShop('store'),kind:'store'});
+// ---- EMERALD RANCH ----
+enterable({id:'er_barn',title:'EMERALD RANCH BARN',signColor:'#8b0000',x:-200,y:-200,w:240,h:180,wallColor:'#9a4a30',roofColor:'#6b2a1a',doorSide:'S',hasCounter:false,actionLabel:'[E] Buy Cattle / Start Cattle Drive',onInteract:()=>startCattleDrive(),kind:'barn'});
+enterable({id:'er_house',title:'RANCH HOUSE',signColor:'#4ade80',x:150,y:-200,w:200,h:160,wallColor:'#e8dcc8',roofColor:'#6b5a45',doorSide:'S',hasCounter:false,actionLabel:'[E] Ranch House — Save',onInteract:()=>{saveGame();showCenterBanner('GAME SAVED AT RANCH.',2000);},kind:'save'});
+// ---- WAPITI (native settlement) ----
+enterable({id:'wa_trading',title:'TRADING POST',signColor:'#b8860b',x:-1950,y:1450,w:200,h:160,wallColor:'#c8a06a',roofColor:'#8a5a2a',doorSide:'S',hasFridge:true,actionLabel:'[E] Trade Furs & Hides',onInteract:()=>openShop('trade'),kind:'trade'});
+// ---- CALUMET ----
+enterable({id:'ca_saloon',title:'CALUMET SALOON',signColor:'#d4a04a',x:-1950,y:-400,w:200,h:150,wallColor:'#8b5a2b',roofColor:'#5a3a1a',doorSide:'S',hasFridge:true,actionLabel:'[E] Saloon',onInteract:()=>openShop('saloon'),kind:'saloon'});
+// ---- GANG HIDEOUT (player camp) ----
+enterable({id:'camp',title:'HORSESHOE OVERLOOK CAMP',signColor:'#4ade80',x:-2100,y:1900,w:260,h:180,wallColor:'#6b4423',roofColor:'#3a2412',doorSide:'N',hasCounter:false,hasFridge:true,actionLabel:'[E] Camp — Save / Locker / Rest',onInteract:()=>{openWeaponLocker();},kind:'save'});
+interactables.push({x:-2000,y:2000,r:46,label:'[E] Camp Bed — SAVE GAME',action:()=>saveGame(),kind:'save'});
+// ---- TRAIN STATIONS ----
+for(const[sx,sy]of[[1990,-1500],[990,890],[1990,300],[990,-1200]])enterable({id:'station',title:'RAILWAY DEPOT',signColor:'#a0a0a0',x:sx-90,y:sy-70,w:180,h:140,wallColor:'#8b5a2b',roofColor:'#5a3a1a',doorSide:'S',hasCounter:false,actionLabel:'[E] Board the Train',onInteract:()=>boardTrain(),kind:'shop'});
+// ---- farms & ranches scattered ----
+for(const[fx,fy]of[[-2200,-1900],[-1800,-1900],[-2200,-1500],[800,-1900],[1200,-1900],[800,-1500],[-2200,1500],[2100,1500],[1800,1900],[-1500,1900]]){solid(fx,fy,200,150,true);markNav(fx,fy,200,150);buildings.push({id:'farm',title:'HOMESTEAD',x:fx,y:fy,w:200,h:150,wallColor:'#9a6a34',roofColor:'#5a3a1a',roofAlpha:1,doorSide:'S',doorX:fx+100,doorY:fy+150,doorOpen:0,signColor:'#4ade80',props:[],kind:'farm',center:{x:fx+100,y:fy+75},desc:'Homestead, barn & wheat field'});hay.push({x:fx+220,y:fy+40});hay.push({x:fx+220,y:fy+90});wells.push({x:fx+240,y:fy+140});windmills.push({x:fx+280,y:fy+30});}
+// ---- mines ----
+for(const[mx,my]of[[-1900,-700],[1350,-1800],[1050,-1950],[-1700,300],[2100,-900],[1700,400]]){solid(mx,my,140,110,true);markNav(mx,my,140,110);buildings.push({id:'mine',title:'ABANDONED MINE',x:mx,y:my,w:140,h:110,wallColor:'#4a453e',roofColor:'#2f2418',roofAlpha:1,doorSide:'S',doorX:mx+70,doorY:my+110,doorOpen:0,signColor:'#8b0000',props:[],kind:'mine',center:{x:mx+70,y:my+55},desc:'Mine shaft & ore cart'});mineCarts.push({x:mx+160,y:my+50});headframes.push({x:mx+70,y:my-30});}
+// ---- forts & missions & pueblos ----
+for(const[fx,fy]of[[1500,-600],[-600,1500],[600,1800]]){solid(fx,fy,260,200,true);markNav(fx,fy,260,200);buildings.push({id:'fort',title:'ARMY FORT',x:fx,y:fy,w:260,h:200,wallColor:'#c8a06a',roofColor:'#8a5a2a',roofAlpha:1,doorSide:'S',doorX:fx+130,doorY:fy+200,doorOpen:0,signColor:'#5aa0e0',props:[],kind:'fort',center:{x:fx+130,y:fy+100},desc:'Cavalry outpost & flagpole'});flags.push({x:fx+130,y:fy+100});}
+for(const[fx,fy]of[[1900,1500],[-1200,-1900]]){solid(fx,fy,220,170,true);markNav(fx,fy,220,170);buildings.push({id:'mission',title:'OLD MISSION',x:fx,y:fy,w:220,h:170,wallColor:'#e8dcc8',roofColor:'#8a5a2a',roofAlpha:1,doorSide:'S',doorX:fx+110,doorY:fy+170,doorOpen:0,signColor:'#e8c56a',props:[],kind:'mission',center:{x:fx+110,y:fy+85},desc:'Spanish mission & bell tower'});}
+for(const[tx,ty]of[[-1750,1550],[-1650,1600],[-1850,1600]])teepees.push({x:tx,y:ty,r:34});
+// ---- graveyards + gallows ----
+for(const[gx,gy]of[[-1000,-1350],[900,-1150],[-1300,900],[1750,1450]]){graveYards.push({x:gx,y:gy,w:200,h:160});for(let i=0;i<8;i++)coffins.push({x:gx+20+(i%4)*45,y:gy+25+Math.floor(i/4)*70,grave:true});gallows.push({x:gx+170,y:gy+130});}
+// ---- hot springs / waterfalls / geysers / mesas ----
+hotSprings.push({x:-1600,y:600},{x:1400,y:-1300});waterfalls.push({x:-2100,y:700},{x:1700,y:-1900});geysers.push({x:1900,y:-1100},{x:-1900,y:-1000});
+for(let i=0;i<14;i++){mesas.push({x:-2300+((i*397)%4600),y:-2300+((i*613)%4600),w:180+(i%4)*60,h:140+(i%3)*50});}
+for(let i=0;i<18;i++){buttes.push({x:-2300+((i*541)%4600),y:-2300+((i*283)%4600),r:40+(i%4)*18});}
+// ---- oil derricks ----
+for(let i=0;i<6;i++)oilDerricks.push({x:2050+((i*97)%300),y:700+((i*151)%400)});
+// ---- roads ----
+for(const rx of roadXs)for(let y=-WH+40;y<WH-40;y+=40)markNav(rx-55,y,110,40);
+for(const ry of roadYs)for(let x=-WH+40;x<WH-40;x+=40)markNav(x,ry-55,40,110);
+// ---- hitching posts / troughs / barrels along main streets ----
+for(const t of TOWNS){for(let i=0;i<5;i++){hitchPosts.push({x:t.x-200+i*100,y:t.y+120});troughs.push({x:t.x-200+i*100,y:t.y+150});}
+for(let i=0;i<4;i++)barrels.push({x:t.x+240-((i*67)%400),y:t.y-200+((i*131)%400)});
+for(let i=0;i<3;i++)crates.push({x:t.x-260+((i*157)%520),y:t.y-260+((i*211)%520),broken:false});
+wantedBoard.push({x:t.x,y:t.y-260});
+for(let i=0;i<3;i++)campfires.push({x:t.x-180+i*180,y:t.y+240,life:99999,permanent:true});
+lamps.push({x:t.x-260,y:t.y-260},{x:t.x+260,y:t.y-260},{x:t.x-260,y:t.y+260},{x:t.x+260,y:t.y+260});
+signs.push({x:t.x,y:t.y-320,text:t.name});}
+// ---- telegraph poles along roads ----
+for(const rx of roadXs)for(let y=-WH+150;y<WH-150;y+=320)telegraphPoles.push({x:rx+78,y});
+for(const ry of roadYs)for(let x=-WH+150;x<WH-150;x+=320)telegraphPoles.push({x,y:ry+78});
+// ---- fences around farms/corral ----
+for(const[fx,fy]of[[-2200,-1900],[-1800,-1900],[800,-1900],[1200,-1900],[-2200,1500],[2100,1500]]){for(let i=0;i<10;i++){fences.push({x:fx-20+i*24,y:fy+180});fences.push({x:fx-20+i*24,y:fy-30});}}
+corral.push({x:-100,y:-380,w:200,h:120});corral.push({x:200,y:-380,w:200,h:120});
+// ---- nature: trees / cacti / rocks / bushes (respect roads & buildings) ----
+const clear=(tx,ty)=>{if(roadXs.some(rx=>Math.abs(tx-rx)<95))return false;if(roadYs.some(ry=>Math.abs(ty-ry)<95))return false;if(buildings.some(b=>tx>b.x-40&&tx<b.x+b.w+40&&ty>b.y-40&&ty<b.y+b.h+40))return false;if(Math.abs(tx-2100)<80||Math.abs(tx-900)<80||(ty>880&&ty<920))return false;return true;};
+for(let i=0;i<420;i++){const tx=-WH+((i*211+((i%7)*397))%W),ty=-WH+((i*307+((i%5)*283))%W);if(!clear(tx,ty))continue;
+if(ty>1500||tx>1500){if(Math.random()<0.5){cacti.push({x:tx,y:ty,h:20+(i%3)*10});}else rocks.push({x:tx,y:ty,r:8+(i%4)*5});}
+else if(Math.abs(tx)>1900&&Math.abs(ty)>1900){rocksBig.push({x:tx,y:ty,r:22+(i%5)*10});}
+else{trees.push({x:tx,y:ty,r:20+(i%3)*8,sway:i});solid(tx-9,ty-9,18,18,true);}}
+for(let i=0;i<200;i++){const bx=-WH+((i*167)%W),by=-WH+((i*233)%W);if(!clear(bx,by))continue;bushes.push({x:bx,y:by,r:10+(i%3)*4});}
+for(let i=0;i<120;i++){const fx2=-WH+((i*311)%W),fy2=-WH+((i*179)%W);flowers.push({x:fx2,y:fy2,c:['#e05a5a','#e8c56a','#c084fc','#f5f5dc'][i%4]});}
+for(let i=0;i<40;i++){const rx2=-WH+((i*419)%W),ry2=-WH+((i*271)%W);bones.push({x:rx2,y:ry2});if(i%3===0)skulls.push({x:rx2+14,y:ry2+8});}
+// ---- river banks: reeds, logs, driftwood ----
+for(let i=0;i<RIVER.length-1;i++){const a=RIVER[i],b=RIVER[i+1];for(let t=0;t<1;t+=0.05){const x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t;if(Math.random()<0.5)logs.push({x:x+(Math.random()-0.5)*60,y:y+(Math.random()-0.5)*60});reeds.push({x:x+(Math.random()-0.5)*70,y:y+(Math.random()-0.5)*70});}}
+// ---- bridges over river ----
+for(const[bx,by]of[[-900,-400],[500,700]]){solid(bx-60,by-14,120,28,true,{bridge:true});}
+// ---- rail ties ----
+for(let d=0;d<trainPerim;d+=20){const p=trainAt(d);railTies.push({x:p.x,y:p.y,ang:p.ang+Math.PI/2});}
+computeTrain();}
+const reeds=[],railTies=[],headframes=[];
+/* ============================================================
+   5. CHARACTERS + RAGDOLLS
+   ============================================================ */
+const characters=[],ragdolls=[];
+const SKIN=['#f1c27d','#e0ac69','#c68642','#8d5524','#5c3818','#ffdbac','#a06a3a','#6b4a2a'];
+const SHIRT=['#6b4423','#8b0000','#4a5568','#5a6830','#b8860b','#5a3a6a','#8a5a2a','#e8dcc8','#2f4f4f','#7a2a2a','#3a4a6a','#6a5a3a'];
+const HAT=['cowboy','flat','bowler','tophat','sombrero','bandana','cap','bonnet','stetson','campaign','kepi','widebrim','none'];
+const LOOT=[{type:'weapon',id:'knife',name:'Hunting Knife'},{type:'weapon',id:'cattleman',name:'Cattleman Revolver'},{type:'ammo',id:'cattleman',name:'Revolver Rounds',qty:12},{type:'food',id:'bandage',name:'Field Bandage'},{type:'food',id:'jerky',name:'Jerky Strip'},{type:'loot',name:'Gold Pocket Watch ($75)'},{type:'loot',name:'Silver Dollar ($40)'},{type:'loot',name:'Whiskey Flask'}];
+function makeChar(o){
+const gender=o.gender||(Math.random()<0.5?'Male':'Female');const name=o.name||genName(gender);const role=o.role||'civilian';const age=o.age||(role==='civilian'&&Math.random()<0.22?'Elder':'Adult');
+const skin=o.skin||SKIN[Math.floor(Math.random()*SKIN.length)];
+const fac=GANG_FACTIONS[role];
+const shirt=role==='lawman'?'#1e3a6a':role==='doctor'?'#f5f5dc':role==='preacher'?'#1a1a1a':role==='native'?'#8a5a2a':fac?fac.col:SHIRT[Math.floor(Math.random()*SHIRT.length)];
+const pants=role==='lawman'?'#0f172a':fac?fac.pants:['#2f1a0f','#3f3f46','#4a3a2a','#1d3a6a','#5a3a1a'][Math.floor(Math.random()*5)];
+const P={bravery:1+Math.floor(Math.random()*5),aggression:1+Math.floor(Math.random()*5),greed:1+Math.floor(Math.random()*5),loyalty:1+Math.floor(Math.random()*5),empathy:1+Math.floor(Math.random()*5),paranoia:1+Math.floor(Math.random()*5),humor:1+Math.floor(Math.random()*5),recklessness:1+Math.floor(Math.random()*5)};
+const acc={hat:role==='lawman'?'campaign':role==='native'?'headband':role==='preacher'?'none':role==='doctor'?'bowler':fac?(Math.random()<0.7?(Math.random()<0.5?'bandana':'stetson'):'none'):(Math.random()<0.55?HAT[Math.floor(Math.random()*11)]:'none'),shades:Math.random()<0.2,poncho:Math.random()<0.22,badge:role==='lawman',mustache:gender==='Male'&&Math.random()<0.55,bandana:Math.random()<0.3,holster:true,rifleBack:Math.random()<0.3,chaps:Math.random()<0.35,blanket:Math.random()<0.2,hairColor:age==='Elder'?'#c8c8c8':['#1a1a1a','#3f2718','#6b4423','#8a5a2a','#2f1a0f'][Math.floor(Math.random()*5)],hairStyle:gender==='Female'?(Math.random()<0.5?'bun':'long'):(Math.random()<0.4?'short':'wavy')};
+const routine=role==='civilian'?['none','smoke','coffee','drink','lean','rest','watch','dance','fiddle','read','pray','spit','whittle','mop','sweep','cook','carve','knit','sharpen'][Math.floor(Math.random()*20)]:'none';
+const civType=role==='civilian'?CIV_TYPES_CLEAN[Math.floor(Math.random()*CIV_TYPES_CLEAN.length)]:null;
+const arch=fac?Math.floor(Math.random()*10):null;
+const c={id:Math.random().toString(36).slice(2),name,gender,role,age,skin,shirt,baseShirt:shirt,pants,P,acc,routine,civType,arch,lawType:role==='lawman'?LAW_TYPES[Math.floor(Math.random()*LAW_TYPES.length)]:null,
+x:o.x||0,y:o.y||0,vx:0,vy:0,angle:o.angle||0,z:0,vz:0,
+anchorX:o.anchorX!==undefined?o.anchorX:null,anchorY:o.anchorY!==undefined?o.anchorY:null,partner:o.partner||null,activity:o.activity||null,actTarget:o.actTarget||null,sign:null,
+hp:role==='lawman'?120:role==='player'?100:age==='Elder'?70:95,maxHp:role==='lawman'?120:100,armor:role==='lawman'?30:0,
+stamina:100,hunger:100,thirst:100,bleed:0,arteryT:0,bloodStains:0,suffocate:false,paralyzed:false,doubleOver:false,limp:false,brokenLegs:false,
+faintShock:0,state:'alive',wakeT:0,lastAtt:null,lastAttRef:null,lastAttRole:null,lastWeapon:null,lastOrgan:null,attackedPlayer:false,
+limbHits:{armL:0,armR:0,legL:0,legR:0,head:0},fractured:{},severed:{},wounds:[],face:'neutral',mourned:false,
+weaponId:o.weaponId||(role==='lawman'?'cattleman':fac?OUTFIT_WEAPONS[arch]:(role==='cowboy'?'lasso':'fists')),
+fireCd:0,animPhase:Math.random()*6,swagger:(Math.random()-0.5)*0.22,walkStyle:Math.random()<0.2?'swagger':Math.random()<0.15?'nervous':'casual',
+isCrouch:false,isAiming:false,eatT:0,kickT:0,recoilT:0,surrenderT:0,fleeT:0,robbed:false,
+wallet:role==='banker'||role==='cashier'?200+Math.floor(Math.random()*400):20+Math.floor(Math.random()*90),loot:Math.random()<0.55?LOOT[Math.floor(Math.random()*LOOT.length)]:null,
+lassoed:false,arrested:false,exitT:0,enterT:0,enterVeh:null,enterSeat:0,crewCd:0,snitchT:0,mournT:null,
+jaywalk:Math.random()<0.1,walkAng:Math.random()*Math.PI*2,wanderT:2+Math.random()*4,stareT:0,tailT:0,alertT:0,wanted:0,cprT:null,filmT:null,fightT:null,anim:'',
+vehicle:null,seatIdx:-1,ragdoll:null,path:[],pathT:0,bloodDropT:0,shotT:0,playDead:false,scoreCd:0,spawned:false,horse:null,duel:false,duelT:0,tauntT:0,drunk:Math.random()<0.12,praying:false,working:false,job:o.job||null,photoT:0};
+characters.push(c);return c;}
+const PARTS=['head','upperTorso','lowerTorso','upperArmL','lowerArmL','handL','upperArmR','lowerArmR','handR','upperLegL','lowerLegL','footL','upperLegR','lowerLegR','footR'];
+function activateRag(c,ix=0,iy=0){if(c.ragdoll){for(const n of c.ragdoll.nodes){n.x+=ix*0.02;n.y+=iy*0.02;n.ox-=ix*0.015;n.oy-=iy*0.015;}return;}
+const cos=Math.cos(c.angle),sin=Math.sin(c.angle);const toW=(lx,ly)=>({x:c.x+lx*cos-ly*sin,y:c.y+lx*sin+ly*cos});
+const off={head:[4,0],upperTorso:[0,0],lowerTorso:[-5,0],upperArmL:[2,-12],lowerArmL:[6,-18],handL:[10,-22],upperArmR:[2,12],lowerArmR:[6,18],handR:[10,22],upperLegL:[-8,-7],lowerLegL:[-15,-9],footL:[-20,-10],upperLegR:[-8,7],lowerLegR:[-15,9],footR:[-20,10]};
+const nodes=[],map={};for(const nm of PARTS){if(c.severed.head&&nm==='head')continue;if(c.severed.armL&&(nm==='lowerArmL'||nm==='handL'))continue;if(c.severed.armR&&(nm==='lowerArmR'||nm==='handR'))continue;if(c.severed.legL&&(nm==='lowerLegL'||nm==='footL'))continue;if(c.severed.legR&&(nm==='lowerLegR'||nm==='footR'))continue;const p=toW(off[nm][0],off[nm][1]);const n={name:nm,x:p.x,y:p.y,ox:p.x-ix*0.018+(Math.random()-0.5)*0.3,oy:p.y-iy*0.018+(Math.random()-0.5)*0.3};nodes.push(n);map[nm]=n;}
+const pairs=[['head','upperTorso',7],['upperTorso','lowerTorso',6],['upperArmL','upperTorso',11],['lowerArmL','upperArmL',8],['handL','lowerArmL',6],['upperArmR','upperTorso',11],['lowerArmR','upperArmR',8],['handR','lowerArmR',6],['upperLegL','lowerTorso',9],['lowerLegL','upperLegL',9],['footL','lowerLegL',6],['upperLegR','lowerTorso',9],['lowerLegR','upperLegR',9],['footR','lowerLegR',6],['upperArmL','upperArmR',22],['upperLegL','upperLegR',13]];
+const links=[];for(const[a,b,r]of pairs)if(map[a]&&map[b])links.push({a:map[a],b:map[b],rest:r});
+c.ragdoll={nodes,map,links,breath:0};ragdolls.push(c);}
+function restoreRag(c){if(!c.ragdoll)return;if(c.ragdoll.map.lowerTorso){c.x=c.ragdoll.map.lowerTorso.x;c.y=c.ragdoll.map.lowerTorso.y;}const i=ragdolls.indexOf(c);if(i!==-1)ragdolls.splice(i,1);c.ragdoll=null;}
+function updateRags(dt){const drag=0.88;for(const c of ragdolls){const rd=c.ragdoll;if(!rd)continue;if(c.state==='fainted')rd.breath+=dt*3;for(const n of rd.nodes){const vx=(n.x-n.ox)*drag,vy=(n.y-n.oy)*drag;n.ox=n.x;n.oy=n.y;n.x+=vx;n.y+=vy;collidePoint(n,5);}for(let it=0;it<4;it++)for(const lk of rd.links){const dx=lk.b.x-lk.a.x,dy=lk.b.y-lk.a.y,d=Math.hypot(dx,dy)||0.001;const diff=(d-lk.rest)/d*0.45;lk.a.x+=dx*diff;lk.a.y+=dy*diff;lk.b.x-=dx*diff;lk.b.y-=dy*diff;}if(rd.map.lowerTorso){c.x=rd.map.lowerTorso.x;c.y=rd.map.lowerTorso.y;}}}
+function badge(role){if(role==='lawman')return'Lawmen';if(role==='oDriscoll')return"O'Driscoll";if(role==='playerGang')return'Gang';if(role==='lemoyne')return'Lemoyne';if(role==='delLobo')return'Del Lobo';if(role==='cashier')return'Clerk';if(role==='doctor')return'Doctor';if(role==='preacher')return'Preacher';if(role==='native')return'Native';if(role==='soldier')return'Army';return'Civilian';}
+function recordKill(v,w,o){playerKillCount++;const feed=document.getElementById('killFeed');const b=document.createElement('div');b.className='kill-badge';b.innerHTML=`💀 <span style="color:#e8c56a">${v.name}</span> [${badge(v.role)}] — ${w}${o?' ('+o+')':''}`;feed.prepend(b);while(feed.children.length>4)feed.removeChild(feed.lastChild);setTimeout(()=>{if(b.parentNode)b.parentNode.removeChild(b);},9000);
+honor=Math.max(-100,honor-(v.role==='civilian'?4:v.role==='lawman'?6:2));missionHook('kill:'+v.role,1);missionHook('kill:any',1);if(w==='Bare Knuckles'||WEAPON_BY_ID[activeWeaponId]&&WEAPON_BY_ID[activeWeaponId].melee)missionHook('brawl',1);logEvent(`You killed ${v.name} in ${getDistrictAt(v.x,v.y)}`);}
+function bodyPos(c,z){const cos=Math.cos(c.angle),sin=Math.sin(c.angle);const o={head:[4,0],upperTorso:[0,0],lowerTorso:[-5,0],armL:[4,-14],armR:[4,14],legL:[-8,-7],legR:[-8,7]}[z]||[0,0];return{x:c.x+o[0]*cos-o[1]*sin,y:c.y+o[0]*sin+o[1]*cos};}
+function focusTarget(){if(!isDeadEye||!player)return null;const wx=camX+(mouseX-screenW/2)/camZoom,wy=camY+(mouseY-screenH/2)/camZoom;let best=null,bd=30;const zones=['head','upperTorso','lowerTorso','armL','armR','legL','legR'];
+for(const c of characters){if(c===player||c.state==='dead')continue;if(Math.hypot(c.x-wx,c.y-wy)>40)continue;for(const z of zones){if(c.severed[z])continue;const p=bodyPos(c,z);const d=Math.hypot(p.x-wx,p.y-wy);if(d<bd){bd=d;const org=ORGAN_LIST.find(o=>o.zone===z);best={type:'char',char:c,zone:z,label:`${ZONE_DISPLAY_NAMES[z]}${org?' ['+org.name+']':''}`,x:p.x,y:p.y};}}}
+for(const a of animals){if(a.dead||a.harvested)continue;if(Math.hypot(a.x-wx,a.y-wy)<24){best={type:'animal',animal:a,zone:'heart',label:`${a.species.toUpperCase()} [HEART]`,x:a.x,y:a.y};}}
+for(const v of vehicles){if(v.exploded||v.def.kind!=='horse')continue;const cos=Math.cos(v.angle),sin=Math.sin(v.angle);const parts=[['HEART',0,0],['RIDER',-10,0],['HEAD',18,0]];for(const[nm,lx,ly]of parts){const p={x:v.x+lx*cos-ly*sin,y:v.y+lx*sin+ly*cos};const d=Math.hypot(p.x-wx,p.y-wy);if(d<bd){bd=d;best={type:'vpart',veh:v,vzone:nm,label:nm,x:p.x,y:p.y};}}}
+return best;}
+function applyHit(target,hx,hy,shooter,weapon,dx,dy,forcedZone=null){
+if(!target||target.state==='dead')return;if(target===player&&cheat.god)return;
+target.lastAtt=shooter?shooter.name:'Hazard';target.lastAttRef=shooter||null;target.lastAttRole=shooter?badge(shooter.role):'Environment';target.lastWeapon=weapon?weapon.name:'Impact';
+if(target===player&&shooter&&shooter!==player){shooter.attackedPlayer=true;if(!GANG_FACTIONS[shooter.role])shooter.wanted=Math.max(2,shooter.wanted);}
+if(shooter===player&&target!==player){if(!target.attackedPlayer)registerCrime(target.role==='lawman'?'Assault on a Lawman':'Aggravated Assault',target);else showCenterBanner('SELF-DEFENSE — NO BOUNTY!',1300);if(Math.hypot(target.x-player.x,target.y-player.y)<85)player.bloodStains++;}
+if(shooter&&shooter.role==='lawman'&&(target===player||target.role==='playerGang'))alertGang(target,shooter);
+let zone=forcedZone;const ddx=hx-target.x,ddy=hy-target.y;const c=Math.cos(-target.angle),s=Math.sin(-target.angle);const lx=ddx*c-ddy*s,ly=ddx*s+ddy*c;
+if(!zone){zone='upperTorso';if(lx>6&&Math.abs(ly)<9)zone='head';else if(ly<-10)zone='armL';else if(ly>10)zone='armR';else if(lx<-5&&ly<0)zone='legL';else if(lx<-5&&ly>=0)zone='legR';else if(lx<-1)zone='lowerTorso';}
+target.wounds.push({part:zone,ox:Math.max(-8,Math.min(8,lx)),oy:Math.max(-8,Math.min(8,ly))});
+gore(hx,hy,dx,dy,weapon&&weapon.cat>=3?12:6);sfx(weapon&&weapon.blunt?'flesh_thud':'arterial');
+const cand=ORGAN_LIST.filter(o=>o.zone===zone);const organ=cand[Math.floor(Math.random()*cand.length)]||ORGAN_LIST[6];target.lastOrgan=organ.name;
+let dmg=(weapon?weapon.dmg:25)*(isDeadEye?organ.dmgMult*1.45:organ.dmgMult*0.85);if(target===player)dmg=Math.min(20,dmg*0.28);
+if(target.armor>0&&(zone==='upperTorso'||zone==='lowerTorso')){const ab=Math.min(target.armor,dmg*0.78);target.armor-=ab;dmg-=ab;}
+target.hp-=dmg;target.faintShock+=organ.faint||25;
+if(organ.bleed){target.bleed+=(target===player?organ.bleed*0.35:organ.bleed);if(organ.arterial)target.arteryT=6;}
+if(organ.suffocate){target.suffocate=true;target.stamina=0;}
+if(organ.paralyze&&target!==player){target.paralyzed=true;target.brokenLegs=true;}
+if(organ.doubleOver&&target!==player)target.doubleOver=true;
+if(organ.limp){target.limp=true;target.brokenLegs=true;}
+if(organ.disarm&&target!==player&&target.weaponId!=='fists'){dropWeapon(target.weaponId,target.x,target.y);target.weaponId='fists';}
+if(isDeadEye&&shooter===player){showCenterBanner(`DEAD EYE ${ZONE_DISPLAY_NAMES[zone]}: ${organ.name.toUpperCase()}`,1600);speakLine('','Male',organ.msg,null,true);
+if(zone==='head')missionHook('headshot',1);if(organ.suffocate)missionHook('snipe:lung',1);if(zone==='armL'||zone==='armR')missionHook('limbShot:arm',1);if(zone==='legL'||zone==='legR')missionHook('limbShot:leg',1);}
+if(zone==='armL'||zone==='armR'||zone==='legL'||zone==='legR'){target.limbHits[zone]++;const hits=target.limbHits[zone];const det=hits>=3||(weapon&&weapon.limbDetonate&&hits>=2);
+if(hits===1){target.fractured[zone]=true;sfx('bone_snap');if(zone==='legL'||zone==='legR')target.limp=true;}
+else if(hits===2&&!det&&target!==player)severLimb(target,zone,false);
+else if(det&&target!==player){severLimb(target,zone,true);missionHook('detonate',1);}}
+else if(zone==='head'&&target!==player&&(target.hp<=0||(weapon&&weapon.heavyHead)||organ.kill)){target.hp=0;target.severed.head=true;sfx('gore_crunch');gore(target.x,target.y,dx,dy,18);}
+else if(target!==player&&organ.kill)target.hp=0;
+if(target.hp<=0){if(shooter===player&&target!==player)recordKill(target,weapon?weapon.name:'Attack',organ.name);killChar(target,dx*180,dy*180);}
+else if(target!==player&&weapon&&weapon.blunt&&(target.faintShock>=70||zone==='head'))faintChar(target,dx*110,dy*110);
+else if(target!==player&&(target.hp<44||target.brokenLegs||target.doubleOver)){if(target.state==='alive'){target.state='grovel';target.face='hurt';speakLine(target.name,target.gender,pick(DLG.lastwords.slice(0,12)),target);spawnCash(target.x+14,target.y+14,25+Math.floor(Math.random()*65));}}
+else if(target!==player)target.face=target.P.bravery>=4?'angry':'scared';}
+function severLimb(c,l,ex){if(c.severed[l])return;c.severed[l]=true;c.bleed+=4.5;c.arteryT=6;sfx('gore_crunch');if(l==='armR'&&c.weaponId!=='fists'){dropWeapon(c.weaponId,c.x,c.y);c.weaponId='fists';}if(l==='legL'||l==='legR')c.brokenLegs=true;if(ex)gore(c.x,c.y,Math.cos(c.angle),Math.sin(c.angle),18);else blood(c.x+(Math.random()-0.5)*16,c.y+(Math.random()-0.5)*16,12,true);}
+function faintChar(c,ix=0,iy=0){if(c.state==='dead'||c.state==='fainted')return;c.state='fainted';c.wakeT=30;c.face='unconscious';if(c===player){c.wakeT=3.5;showCenterBanner('KNOCKED COLD...',2800);isDeadEye=false;deadEye=0;document.getElementById('deadEyeOverlay').style.display='none';}if(c.vehicle)exitVeh(c,false);activateRag(c,ix,iy);}
+let deathCamT=0,deathCamK=null,deathCamTxt='';
+function killChar(c,ix=0,iy=0){if(c.state==='dead')return;if(c.vehicle)exitVeh(c,false);c.state='dead';c.hp=0;c.face='unconscious';
+if(c===player){if(player.hostage)player.hostage=null;activateRag(player,ix,iy);deathCamT=2.5;deathCamK=c.lastAttRef||null;deathCamTxt=`Killed by ${c.lastAtt||'Unknown'} [${c.lastAttRole||'Hazard'}] — ${c.lastWeapon||'Unknown'}`;timeScale=0.2;}
+else{if(c.weaponId!=='fists')dropWeapon(c.weaponId,c.x,c.y);spawnCash(c.x,c.y,15+Math.floor(Math.random()*55));blood(c.x,c.y,14,true);activateRag(c,ix,iy);
+if(GANG_FACTIONS[c.role]&&!c.mourned){for(const al of characters){if(al.role===c.role&&al.state==='alive'&&al!==c&&Math.hypot(al.x-c.x,al.y-c.y)<240&&Math.random()<0.05){c.mourned=true;al.mournT=c;speakLine(al.name,al.gender,pick(DLG.mourning).replace('{F}',c.name.split(' ')[0]),al,true);break;}}}
+if(c.role==='civilian'||c.role==='lawman')createCrimeScene(c.x,c.y);
+sfx('coffin');}}
+function blood(x,y,r=6,exp=true){if(bloodDecals.length>320)bloodDecals.shift();bloodDecals.push({x,y,r,maxR:exp?r*2.2:r});}
+function parts(x,y,color,count=10,speed=120,life=0.6){for(let i=0;i<count;i++){if(particles.length>420)particles.shift();const a=Math.random()*Math.PI*2,s=speed*(0.3+Math.random()*0.8);particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,color,life,maxLife:life,size:2+Math.random()*3.5});}}
+function gore(x,y,dx=1,dy=0,count=12){parts(x,y,'#7a1010',count*2,180,0.85);parts(x,y,'#c0392b',count,220,0.65);parts(x,y,'#e8dcc8',Math.ceil(count*0.4),150,0.75);for(let i=0;i<5;i++)blood(x+dx*(10+i*10)+(Math.random()-0.5)*14,y+dy*(10+i*10)+(Math.random()-0.5)*14,5+Math.random()*5,true);}
+/* ============================================================
+   6. HORSES / VEHICLES / ANIMALS
+   ============================================================ */
+const vehicles=[],animals=[],cattle=[];
+function makeHorse(breedId,x,y,angle=0,wild=true){const d=HORSE_DEFS.find(h=>h.id===breedId)||HORSE_DEFS[0];const v={id:Math.random().toString(36).slice(2),def:{...d,cls:d.cls,maxSpd:d.maxSpd,accel:d.accel,turn:d.turn,w:26,l:64,seats:1,kind:'horse'},x,y,angle,speed:0,vx:0,vy:0,hp:d.hp,maxHp:d.hp,fuel:100,nitrous:100,onFire:false,exploded:false,leakingOil:false,oilTimer:0,tireHp:[1,1,1,1],poppedTires:[false,false,false,false],windshieldHp:100,windshieldBroken:false,dents:0,bumperDetached:false,hoodDetached:false,doorsOpen:[0,0,0,0],bodyCol:d.color,accentCol:d.mane,spoiler:0,hoodScoop:false,underglow:null,tint:0,altitude:0,bladeUp:false,bedTilted:false,ollieTimer:0,driver:null,passengers:[],aiControl:!wild,ai:true,fleeingPolice:false,driverSlumped:false,hornTimer:0,blackCarMission:false,rivalAmbush:false,donutDriver:false,roadRage:false,steerDir:0,stuckTimer:0,reverseTimer:0,lastCheckX:x,lastCheckY:y,turnCooldown:0,wild,broke:!wild,gait:Math.random()*6,stamina:100,spook:0,rear:0,kickCd:0,grazeT:0,eating:false,mane:d.mane,name:d.name};
+vehicles.push(v);return v;}
+function makeVehicle(typeId,x,y,angle=0,driverRole=null){const def=VEHICLE_BY_ID[typeId]||VEHICLE_DEFS[0];const v={id:Math.random().toString(36).slice(2),def,x,y,angle,speed:0,vx:0,vy:0,hp:def.id==='steamboat'?450:240,maxHp:def.id==='steamboat'?450:240,fuel:100,nitrous:100,onFire:false,exploded:false,leakingOil:false,oilTimer:0,tireHp:[35,35,35,35],poppedTires:[false,false,false,false],windshieldHp:50,windshieldBroken:false,dents:0,bumperDetached:false,hoodDetached:false,doorsOpen:[0,0,0,0],bodyCol:def.color,accentCol:'#5a3a1a',spoiler:0,hoodScoop:false,underglow:null,tint:0,altitude:0,bladeUp:false,bedTilted:false,ollieTimer:0,driver:null,passengers:[],aiControl:false,fleeingPolice:false,driverSlumped:false,hornTimer:0,blackCarMission:false,rivalAmbush:false,donutDriver:false,roadRage:Math.random()<0.15,steerDir:0,stuckTimer:0,reverseTimer:0,lastCheckX:x,lastCheckY:y,turnCooldown:0,depotSpawn:false,team:Math.random()<0.5?2:4,wheelSpin:0};
+if(driverRole){const drv=makeChar({role:driverRole,x,y,weaponId:driverRole==='lawman'?'cattleman':'cattleman'});seatVeh(drv,v,0);v.aiControl=true;}
+vehicles.push(v);return v;}
+function doorPos(v,seat){const cos=Math.cos(v.angle),sin=Math.sin(v.angle);const lx=seat<2?v.def.l*0.18:-v.def.l*0.22;const ly=(seat%2===0?-1:1)*(v.def.w*0.5+16);return{x:v.x+lx*cos-ly*sin,y:v.y+lx*sin+ly*cos};}
+function beginEnter(char,veh,seat=0){if(char.vehicle||char.enterVeh||veh.exploded)return;if(seat===0&&veh.driver)seat=veh.passengers.length+1;if(seat>=veh.def.seats)return;char.enterVeh=veh;char.enterSeat=seat;char.enterT=0.5;veh.doorsOpen[seat%4]=1.0;if(veh.def.kind!=='horse')sfx('wagon_creak');}
+function seatVeh(char,veh,seat=0){if(char.vehicle||veh.exploded)return;if(seat===0&&veh.driver)seat=veh.passengers.length+1;if(seat>=veh.def.seats)return;char.vehicle=veh;char.seatIdx=seat;if(seat===0)veh.driver=char;else veh.passengers.push(char);
+if(char===player){showCenterBanner(`${veh.def.name} — [Shift] Gallop/Spurt • [F] Dismount • [Space] Mount`,1900);
+for(const al of characters){if(al.role==='playerGang'&&al.state==='alive'&&!al.vehicle&&!al.enterVeh&&Math.hypot(al.x-veh.x,al.y-veh.y)<400){if(veh.passengers.length+1<veh.def.seats)beginEnter(al,veh,veh.passengers.length+1);}}}}
+function exitVeh(char,anim=false){const v=char.vehicle;if(!v)return;const s=Math.max(0,char.seatIdx%4);if(v.driver===char)v.driver=null;else v.passengers=v.passengers.filter(p=>p!==char);char.vehicle=null;char.seatIdx=-1;v.doorsOpen[s]=1.0;const dp=doorPos(v,s);char.x=dp.x;char.y=dp.y;collidePoint(char,13,v);if(anim)char.exitT=0.55+s*0.22;sfx('wagon_creak');
+if(char===player){for(const p of[...v.passengers])if(p.role==='playerGang')exitVeh(p,true);}}
+function damageVeh(v,dmg,shooter){if(v.exploded)return;v.hp-=dmg;if(v.hp<v.maxHp*0.8)v.dents=Math.min(3,Math.floor((1-v.hp/v.maxHp)*4));if(v.hp<v.maxHp*0.55&&!v.bumperDetached){v.bumperDetached=true;v.leakingOil=true;sfx('metal_clang');parts(v.x,v.y,'#9ca3af',8,120,0.6);}if(v.hp<v.maxHp*0.3&&!v.onFire){v.onFire=true;activeFires.push({x:v.x,y:v.y,timer:6.5,followVeh:v});}
+if(v.hp<=0){v.exploded=true;boom(Math.hypot(v.x-player.x,v.y-player.y));triggerExplosion(v.x,v.y,160,150,shooter||player);v.bodyCol='#2f2418';const occ=[v.driver,...v.passengers];for(const o of occ)if(o)killChar(o,(Math.random()-0.5)*160,(Math.random()-0.5)*160);if(v.def.kind==='horse')sfx('horse_neigh');}}
+const COATS={Dog:['#8b5a1a','#1a1a1a','#d4a373','#6b4423','#f5f5dc'],Cat:['#b8860b','#1a1a1a','#f5f5dc','#9ca3af','#6b4423'],Bird:['#6b7280','#1a1a1a','#f5f5dc','#87ceeb','#1e3a6a'],Deer:['#92400e','#b45309','#6b4423','#d6d3d1'],Elk:['#78350f','#5a3a1a','#a16207'],Cow:['#f5f5dc','#1a1a1a','#6b4423','#d4a373'],Bull:['#3f2718','#1a1a1a','#6b4423'],Sheep:['#f5f5dc','#e8dcc8','#d6d3d1'],Pig:['#c08484','#8a5a5a','#3f2718'],Chicken:['#f5f5dc','#b45309','#1a1a1a'],Bison:['#4a2f1a','#2f1a0f','#6b4423'],Wolf:['#6b7280','#1a1a1a','#a0a0a0'],Coyote:['#a0826d','#8b7355','#6b4423'],Bear:['#4a2f1a','#2f1a0f','#1a1a1a'],Cougar:['#b45309','#8b5a1a','#d4a373'],Snake:['#5a6830','#3f2718','#b8860b'],Eagle:['#3f2718','#f5f5dc','#1a1a1a'],Hawk:['#6b4423','#a0826d','#1a1a1a'],Crow:['#1a1a1a','#2f2418','#3a3a3a'],Raven:['#111827','#1f2937','#0b0b0b'],Vulture:['#1a1a1a','#3f2718','#8b5a1a'],Turkey:['#3f2718','#8b0000','#b8860b'],Rabbit:['#d6d3d1','#a0826d','#f5f5dc'],Horse:['#8b5a1a','#1a1a1a','#f5f5dc','#6b4423']};
+function makeAnimal(sp,x,y){const c=COATS[sp]||['#6b4423'];const hp={Cow:120,Bull:160,Bison:180,Bear:200,Cougar:110,Wolf:70,Elk:110,Deer:80,Coyote:55,Sheep:60,Pig:70,Chicken:25,Rabbit:25,Snake:20,Eagle:35,Hawk:30,Crow:15,Raven:15,Vulture:25,Turkey:30,Dog:50,Cat:35}[sp]||40;
+const a={species:sp,x,y,angle:Math.random()*Math.PI*2,color:c[Math.floor(Math.random()*c.length)],hp,maxHp:hp,dead:false,harvested:false,tamed:false,timer:2+Math.random()*3,biteCd:0,meatValue:{Cow:200,Bull:260,Bison:320,Bear:280,Cougar:180,Wolf:120,Elk:200,Deer:140,Coyote:80,Sheep:90,Pig:110,Chicken:25,Rabbit:30,Snake:15,Eagle:40,Hawk:35,Crow:10,Raven:12,Vulture:15,Turkey:35,Dog:60,Cat:40}[sp]||30,flee:0,flockId:Math.floor(Math.random()*8),fly:sp==='Eagle'||sp==='Hawk'||sp==='Crow'||sp==='Raven'||sp==='Vulture'||sp==='Turkey'||sp==='Chicken'||sp==='Bird',z:sp==='Eagle'||sp==='Hawk'||sp==='Vulture'?40+Math.random()*40:0,swim:sp==='Cow'&&false};
+animals.push(a);return a;}
+function makeCattle(x,y){const c={x,y,angle:Math.random()*Math.PI*2,color:['#6b4423','#f5f5dc','#3f2718','#a0522d'][Math.floor(Math.random()*4)],hp:150,dead:false,branded:false,spook:0,vx:0,vy:0};cattle.push(c);return c;}
+function populate(){
+// horses roaming fields
+for(let i=0;i<28;i++){const bx=-WH+((i*397)%W),by=-WH+((i*283)%W);if(Math.abs(bx)>2000&&Math.abs(by)>2000)continue;makeHorse(HORSE_DEFS[Math.floor(Math.random()*14)].id,bx,by,Math.random()*Math.PI*2,Math.random()<0.6);}
+// town horse & wagon traffic
+for(const t of TOWNS){for(let i=0;i<3;i++)makeVehicle(['wagon','cart','carriage','buckboard','stagecoach'][i%5],t.x-200+i*160,t.y+300,Math.PI/2,'civilian');
+makeHorse('quarter',t.x+180,t.y-180,0,false);makeHorse('paint',t.x+220,t.y-180,0,false);}
+// stagecoach lines on roads
+for(const rx of roadXs)for(let i=0;i<2;i++)makeVehicle('stagecoach',rx+22,-WH+300+i*1200,Math.PI/2,'civilian');
+for(const ry of roadYs)for(let i=0;i<2;i++)makeVehicle('wagon',-WH+300+i*1200,ry+22,0,'civilian');
+// boats on river/lake
+for(let i=0;i<6;i++){const t=i/5;const x=RIVER[0][0]+(RIVER[RIVER.length-1][0]-RIVER[0][0])*t,y=RIVER[0][1]+(RIVER[RIVER.length-1][1]-RIVER[0][1])*t;makeVehicle(['rowboat','canoe','steamboat','raft'][i%4],x+(Math.random()-0.5)*40,y+(Math.random()-0.5)*40,Math.PI/4,'civilian');}
+// lawmen in towns
+for(const t of TOWNS){for(let i=0;i<4;i++)makeChar({role:'lawman',x:t.x-120+i*80,y:t.y-80,weaponId:['cattleman','lancaster','sawedoff','rollingblock'][i%4],job:'law'});
+makeVehicle('prisonwagon',t.x+300,t.y+300,0,'lawman');}
+// gangs
+for(let i=0;i<40;i++)makeChar({role:'playerGang',x:-2100+Math.random()*300,y:1850+Math.random()*200,weaponId:OUTFIT_WEAPONS[Math.floor(Math.random()*10)]});
+for(let i=0;i<46;i++)makeChar({role:'oDriscoll',x:1700+Math.random()*500,y:-1700+Math.random()*400,weaponId:OUTFIT_WEAPONS[Math.floor(Math.random()*10)]});
+for(let i=0;i<34;i++)makeChar({role:'lemoyne',x:1300+Math.random()*600,y:900+Math.random()*500,weaponId:OUTFIT_WEAPONS[Math.floor(Math.random()*10)]});
+for(let i=0;i<30;i++)makeChar({role:'delLobo',x:-2000+Math.random()*400,y:-400+Math.random()*400,weaponId:OUTFIT_WEAPONS[Math.floor(Math.random()*10)]});
+// civilians everywhere
+for(let i=0;i<170;i++){const t=TOWNS[Math.floor(Math.random()*TOWNS.length)];makeChar({role:'civilian',x:t.x+(Math.random()-0.5)*t.w*0.8,y:t.y+(Math.random()-0.5)*t.h*0.8});}
+for(let i=0;i<90;i++)makeChar({role:'civilian',x:-WH+Math.random()*W,y:-WH+Math.random()*W});
+// special roles
+for(const b of buildings)if(b.anchor)makeChar({role:b.kind==='bank'?'cashier':'civilian',job:b.kind,x:b.anchor.x,y:b.anchor.y,anchorX:b.anchor.x,anchorY:b.anchor.y,angle:Math.PI/2,civType:b.kind==='saloon'?'Bartender':b.kind==='bank'?'Bank Teller':b.kind==='gun'?'Gunsmith':b.kind==='doctor'?'Doctor':b.kind==='sheriff'?'Deputy':'Shopkeeper',weaponId:b.kind==='bank'||b.kind==='sheriff'?'cattleman':'fists'});
+// couples
+for(let i=0;i<14;i++){const t=TOWNS[i%TOWNS.length];const c1=makeChar({role:'civilian',gender:'Male',x:t.x+(Math.random()-0.5)*300,y:t.y+(Math.random()-0.5)*300,age:i===3?'Elder':'Adult'});const c2=makeChar({role:'civilian',gender:'Female',x:c1.x+22,y:c1.y,age:i===3?'Elder':'Adult',partner:c1});c1.partner=c2;}
+// children & elders
+for(let i=0;i<26;i++)makeChar({role:'civilian',age:'Elder',x:-WH+Math.random()*W,y:-WH+Math.random()*W});
+// native settlement
+for(let i=0;i<12;i++)makeChar({role:'native',x:-1800+Math.random()*200,y:1450+Math.random()*150,weaponId:['bow','tomahawk','knife'][i%3]});
+// army fort
+for(let i=0;i<10;i++)makeChar({role:'soldier',x:1520+Math.random()*200,y:-580+Math.random()*150,weaponId:'carbine'});
+// preachers/doctors
+for(let i=0;i<6;i++)makeChar({role:'preacher',x:-WH+Math.random()*W,y:-WH+Math.random()*W});
+// cowboys with cattle
+for(let i=0;i<24;i++){const cx=-100+(Math.random()-0.5)*600,cy=-300+(Math.random()-0.5)*400;makeChar({role:'cowboy',x:cx,y:cy,weaponId:'lasso'});makeCattle(cx+(Math.random()-0.5)*200,cy+(Math.random()-0.5)*200);}
+for(let i=0;i<40;i++)makeCattle(800+(Math.random()-0.5)*600,-1000+(Math.random()-0.5)*400);
+// animals
+for(let i=0;i<16;i++)makeAnimal('Deer',-WH+Math.random()*W,-WH+Math.random()*W);
+for(let i=0;i<10;i++)makeAnimal('Elk',-2000+Math.random()*400,-2000+Math.random()*400);
+for(let i=0;i<12;i++)makeAnimal('Bison',1200+Math.random()*800,-1000+Math.random()*600);
+for(let i=0;i<10;i++)makeAnimal('Wolf',-2200+Math.random()*400,1200+Math.random()*400);
+for(let i=0;i<6;i++)makeAnimal('Bear',-2100+Math.random()*300,-2100+Math.random()*300);
+for(let i=0;i<8;i++)makeAnimal('Cougar',1800+Math.random()*400,1400+Math.random()*400);
+for(let i=0;i<12;i++)makeAnimal('Coyote',WH+Math.random()*600,-WH+Math.random()*600);
+for(let i=0;i<20;i++)makeAnimal('Rabbit',-WH+Math.random()*W,-WH+Math.random()*W);
+for(let i=0;i<14;i++)makeAnimal('Snake',1800+Math.random()*500,200+Math.random()*400);
+for(let i=0;i<24;i++)makeAnimal('Bird',-WH+Math.random()*W,-WH+Math.random()*W);
+for(let i=0;i<12;i++)makeAnimal('Eagle',-2000+Math.random()*400,-2000+Math.random()*400);
+for(let i=0;i<10;i++)makeAnimal('Vulture',1600+Math.random()*600,-1600+Math.random()*600);
+for(let i=0;i<14;i++)makeAnimal('Crow',-WH+Math.random()*W,-WH+Math.random()*W);
+for(let i=0;i<12;i++)makeAnimal('Turkey',-2000+Math.random()*400,600+Math.random()*400);
+for(let i=0;i<10;i++)makeAnimal('Dog',-WH+Math.random()*W,-WH+Math.random()*W);
+for(let i=0;i<10;i++)makeAnimal('Cat',-WH+Math.random()*W,-WH+Math.random()*W);
+for(let i=0;i<14;i++)makeAnimal('Sheep',-2200+Math.random()*400,-1900+Math.random()*300);
+for(let i=0;i<10;i++)makeAnimal('Pig',-1800+Math.random()*400,-1900+Math.random()*300);
+for(let i=0;i<16;i++)makeAnimal('Chicken',-WH+Math.random()*W,-WH+Math.random()*W);
+for(let i=0;i<10;i++)makeAnimal('Cow',800+Math.random()*400,-1000+Math.random()*300);
+for(let i=0;i<6;i++)makeAnimal('Bull',900+Math.random()*300,-900+Math.random()*200);
+// tumbleweeds
+for(let i=0;i<26;i++)tumbleweeds.push({x:-WH+Math.random()*W,y:-WH+Math.random()*W,vx:20+Math.random()*40,r:8+Math.random()*8,spin:0});
+// birds circling
+for(let i=0;i<10;i++)birds.push({x:Math.random()*W-WH/2,y:Math.random()*W-WH/2,ang:Math.random()*Math.PI*2,r:120+Math.random()*120,sp:0.25+Math.random()*0.2,t:Math.random()*100});
+// fish
+for(let i=0;i<30;i++)fish.push({x:RIVER[Math.floor(Math.random()*RIVER.length)][0]+(Math.random()-0.5)*200,y:RIVER[Math.floor(Math.random()*RIVER.length)][1]+(Math.random()-0.5)*200,jump:Math.random()*5});
+// wanted posters on boards
+for(const wb of wantedBoard)for(let i=0;i<4;i++)posters.push({x:wb.x-30+i*20,y:wb.y-10,name:genName('Male'),bounty:50+Math.floor(Math.random()*500)});
+// a live police chase on spawn
+const runner=makeVehicle('buckboard',-300,-40,Math.PI/2,'civilian');runner.fleeingPolice=true;runner.bodyCol='#b45309';
+const chaser=makeHorse('blackstallion',-300,-240,Math.PI/2,false);chaser.driver=makeChar({role:'lawman',x:-300,y:-240,weaponId:'cattleman'});seatVeh(chaser.driver,chaser,0);chaser.aiControl=true;}
+/* ============================================================
+   7. PLAYER / SHOOTING / DEAD EYE
+   ============================================================ */
+let player=null,cash=500,bankBalance=0,owned=new Set(['fists','cattleman']),activeGuns=['cattleman'],activeWeaponId='cattleman';
+let ammoReserve={cattleman:48,dynamite:3,molotov:2,bow:12},ammoMag={cattleman:6},jammed=new Set();
+let food={jerky:2,beans:2,bandage:3,whiskey:1};
+let lootCount=0,harvest=[],harvestSp={},meleeBoost=1.0,maskOn=false,ownedVeh=[];
+let playerWantedStars=0,wantedPts=0,dispatchT=0,pendingCrime='',lawSightT=0;
+let gpsWaypoint=null,gpsRoute=[],bountyContract=null;
+let ransomCd=0,ransomPaid=0,honor=0;
+const cheat={god:false,inf:false,fast:false};
+const keysDown=new Set();
+let mouseX=screenW/2,mouseY=screenH/2,mouseDownL=false,mouseDownR=false;
+let camX=0,camY=-140,camZoom=1.0;
+let wheelOpen=false,activeModal=null,wheelCat=1;
+const catIdx=[0,0,0,0,0,0,0,0];
+let selGender='Male';
+let arrestCount=0,bleedTimer=0,trainTime=0,mapPanX=0,mapPanY=0,lightPhase=0,lightT=8,bankCd=0;
+let completed=[],activeMission=null,missionProg={};
+let carSpawnT=0,pedSpawnT=0,eventT=25,duelActive=null,duelT=0,duelPhase=0;
+let posseRallyT=0,hideoutT=0,stampedeT=0,lynchT=0;
+function spawnPlayer(name,gender){player=makeChar({name:name||(gender==='Female'?'Sadie Adler':'Arthur Morgan'),gender,role:'player',age:'Adult',x:-1450,y:-1200,weaponId:'cattleman'});player.hostage=null;camX=player.x;camY=player.y;updateHud();}
+function getW(){return WEAPON_BY_ID[activeWeaponId]||WEAPON_BY_ID.fists;}
+function addWeapon(wId,auto=true){const w=WEAPON_BY_ID[wId];if(!w)return;const isNew=!owned.has(wId);owned.add(wId);
+if(w.gun){ammoMag[wId]=ammoMag[wId]||w.mag;ammoReserve[wId]=(ammoReserve[wId]||0)+w.res;if(!activeGuns.includes(wId)){if(activeGuns.length<6){activeGuns.push(wId);if(auto)switchWeapon(wId);}else showCenterBanner(`${w.name} stored in Saddlebag (6/6 Full — press G to drop)`,3200);}else if(auto)switchWeapon(wId);}
+else if(w.throwable){ammoReserve[wId]=(ammoReserve[wId]||0)+3;if(auto)switchWeapon(wId);}
+else if(auto)switchWeapon(wId);
+if(isNew)showCenterBanner(`ACQUIRED: ${w.name}`,1600);
+missionHook('shop:'+w.cat,1);}
+function switchWeapon(wId){if(!owned.has(wId))return;const w=WEAPON_BY_ID[wId];if(w.gun&&!activeGuns.includes(wId))return;activeWeaponId=wId;player.weaponId=wId;updateWpnHud();}
+function dropGun(){const w=getW();if(!w.gun){showCenterBanner('Only firearms count toward the 6-gun belt.',1800);return;}activeGuns=activeGuns.filter(id=>id!==w.id);dropWeapon(w.id,player.x+Math.cos(player.angle)*26,player.y+Math.sin(player.angle)*26);switchWeapon(activeGuns[0]||'fists');}
+function dropWeapon(wId,x,y){const w=WEAPON_BY_ID[wId];if(!w||w.id==='fists')return;pickups.push({x,y,type:'weapon',id:wId,name:w.name,color:w.color});}
+function spawnCash(x,y,amount){pickups.push({x,y,type:'cash',amount});}
+function fireWeapon(){if(!player||player.state!=='alive'||player.eatT>0||player.enterVeh)return;const w=getW();if(player.fireCd>0)return;
+if(train.playerIn)return;
+if(player.heldProp){throwProp();return;}
+if(w.lasso){if(player.fireCd>0)return;player.fireCd=w.rate;sfx('lasso');const t=characters.find(c=>c!==player&&c.state==='alive'&&Math.hypot(c.x-player.x,c.y-player.y)<w.range);const a=animals.find(x=>!x.dead&&Math.hypot(x.a||x.x-player.x,0)<0)||cattle.find(c=>Math.hypot(c.x-player.x,c.y-player.y)<w.range);
+const target=t||a;if(target){lassoRope={x1:player.x,y1:player.y,x2:target.x,y2:target.y,t:1.2,target};if(target.x!==undefined){target.lassoed=true;if(t){t.surrenderT=10;t.face='scared';speakLine(t.name,t.gender,pick(DLG.lastwords.slice(20)),t);}showCenterBanner('LASSOED!',1400);}}return;}
+if(w.melee){player.fireCd=w.rate;melee(player,w);return;}
+if(w.throwable){if((ammoReserve[w.id]||0)<=0&&!cheat.god)return;if(!cheat.god)ammoReserve[w.id]--;player.fireCd=w.rate;spawnProj(w.id,player.x+Math.cos(player.angle)*18,player.y+Math.sin(player.angle)*18,Math.cos(player.angle)*420,Math.sin(player.angle)*420,player);updateWpnHud();return;}
+if(jammed.has(w.id)){playTone(220,0.06,'square',0.15);speakLine(player.name,player.gender,'Gun jammed! Press R!',null,true);player.fireCd=0.35;return;}
+const cur=ammoMag[w.id]||0;if(cur<=0&&!cheat.god){reload();return;}
+if(!cheat.god&&Math.random()<0.008){jammed.add(w.id);playTone(180,0.08,'square',0.2);showCenterBanner('JAMMED! PRESS [R]',2000);return;}
+if(!cheat.god)ammoMag[w.id]=cur-1;
+player.fireCd=w.rate;player.recoilT=0.12;player.anim=w.cat>=3?'pump':'recoil';gunshot(w);
+const rx=-Math.sin(player.angle),ry=Math.cos(player.angle);brassCasings.push({x:player.x,y:player.y,vx:rx*(50+Math.random()*40),vy:ry*(50+Math.random()*40),rot:Math.random()*6,life:5});
+parts(player.x+Math.cos(player.angle)*20,player.y+Math.sin(player.angle)*20,'#fde047',5,95,0.14);
+if(!w.arrow&&!(duelActive))registerCrime('Discharging Firearm',player);player.face='angry';
+if(w.id==='gatling'){player.stamina=Math.max(0,player.stamina-30*dt);}
+const fl=focusTarget();const moving=Math.hypot(player.vx,player.vy)>15;
+let spread=(w.spread||0.30)*(isDeadEye?0.02:player.isAiming?0.62:moving?1.5:1.05);
+const pellets=w.pellets||1;
+for(let p=0;p<pellets;p++){let base=player.angle;if(fl)base=Math.atan2(fl.y-player.y,fl.x-player.x);const ang=base+(Math.random()-0.5)*spread;trace(player.x+Math.cos(ang)*16,player.y+Math.sin(ang)*16,Math.cos(ang),Math.sin(ang),w.range,player,w,fl);}
+updateWpnHud();}
+function reload(){const w=getW();if(!w.gun)return;if(jammed.has(w.id)){jammed.delete(w.id);playTone(540,0.08,'triangle',0.22);showCenterBanner('CLEARED!',1200);return;}const res=ammoReserve[w.id]||0,cur=ammoMag[w.id]||0,need=w.mag-cur;if(need<=0||res<=0)return;const take=Math.min(need,res);ammoMag[w.id]=cur+take;ammoReserve[w.id]=res-take;playTone(420,0.09,'triangle',0.18,650);sfx('gun_cartridge');updateWpnHud();}
+function rayRect(ox,oy,dx,dy,r,maxD){let tmin=0,tmax=maxD;if(Math.abs(dx)<1e-6){if(ox<r.x||ox>r.x+r.w)return -1;}else{const inv=1/dx;let t1=(r.x-ox)*inv,t2=(r.x+r.w-ox)*inv;if(t1>t2){const tmp=t1;t1=t2;t2=tmp;}tmin=Math.max(tmin,t1);tmax=Math.min(tmax,t2);if(tmin>tmax)return -1;}if(Math.abs(dy)<1e-6){if(oy<r.y||oy>r.y+r.h)return -1;}else{const inv=1/dy;let t1=(r.y-oy)*inv,t2=(r.y+r.h-oy)*inv;if(t1>t2){const tmp=t1;t1=t2;t2=tmp;}tmin=Math.max(tmin,t1);tmax=Math.min(tmax,t2);if(tmin>tmax)return -1;}return tmin>4?tmin:-1;}
+function los(x1,y1,x2,y2){const dx=x2-x1,dy=y2-y1,d=Math.hypot(dx,dy)||1;for(const r of solidRects){if(!r.blockBullets||r.broken||r.thinWall)continue;if(rayRect(x1,y1,dx/d,dy/d,r,d)>0)return false;}return true;}
+const tracers=[];let lassoRope=null;
+function trace(ox,oy,dx,dy,maxD,shooter,weapon,fl=null){let bestD=maxD,type=null,obj=null,box=null,pen=1.0,forced=null;
+for(const r of solidRects){if(!r.blockBullets||r.broken)continue;const t=rayRect(ox,oy,dx,dy,r,bestD);if(t>0&&t<bestD){if(r.thinWall){pen*=0.65;if(r.isCrate)smashCrates(crates[r.cIdx]);continue;}bestD=t;type='wall';box=r;}}
+for(const ot of oilTrails){const proj=(ot.x-ox)*dx+(ot.y-oy)*dy;if(proj>8&&proj<bestD&&Math.hypot(ox+dx*proj-ot.x,oy+dy*proj-ot.y)<16)activeFires.push({x:ot.x,y:ot.y,timer:10});}
+for(const v of vehicles){const proj=(v.x-ox)*dx+(v.y-oy)*dy;if(proj<10||proj>bestD)continue;const px=ox+dx*proj,py=oy+dy*proj;const cos=Math.cos(v.angle),sin=Math.sin(v.angle);
+if(fl&&fl.type==='vpart'&&fl.veh===v){bestD=proj;type='vpart';obj={v,z:fl.vzone};}
+else{const tPts=[[v.def.l*0.33,-v.def.w*0.45],[v.def.l*0.33,v.def.w*0.45],[-v.def.l*0.33,-v.def.w*0.45],[-v.def.l*0.33,v.def.w*0.45]];
+for(let wi=0;wi<4;wi++){if(v.poppedTires[wi]||v.def.kind==='horse')continue;const wx=v.x+tPts[wi][0]*cos-tPts[wi][1]*sin,wy=v.y+tPts[wi][0]*sin+tPts[wi][1]*cos;if(Math.hypot(px-wx,py-wy)<16){bestD=proj;type='tire';obj={v,wi};}}
+if(v.driver&&v.driver!==shooter&&Math.hypot(px-v.x,py-v.y)<18){bestD=proj;type='driver';obj=v;}else if(Math.hypot(px-v.x,py-v.y)<v.def.w*0.6){bestD=proj;type='veh';obj=v;}}}
+for(const c of characters){if(c===shooter||c.state==='dead')continue;const proj=(c.x-ox)*dx+(c.y-oy)*dy;if(proj<8||proj>bestD)continue;if(Math.hypot(ox+dx*proj-c.x,oy+dy*proj-c.y)<16){bestD=proj;type='char';obj=c;if(fl&&fl.char===c)forced=fl.zone;}}
+for(const a of animals){if(a.dead)continue;const proj=(a.x-ox)*dx+(a.y-oy)*dy;if(proj<8||proj>bestD)continue;if(Math.hypot(ox+dx*proj-a.x,oy+dy*proj-a.y)<16){bestD=proj;type='animal';obj=a;}}
+for(const c of cattle){if(c.dead)continue;const proj=(c.x-ox)*dx+(c.y-oy)*dy;if(proj<8||proj>bestD)continue;if(Math.hypot(ox+dx*proj-c.x,oy+dy*proj-c.y)<20){bestD=proj;type='cattle';obj=c;}}
+const hx=ox+dx*bestD,hy=oy+dy*bestD;tracers.push({x1:ox,y1:oy,x2:hx,y2:hy,life:0.12});
+if(type==='char')applyHit(obj,hx,hy,shooter,{...weapon,dmg:(weapon?weapon.dmg:25)*pen},dx,dy,forced);
+else if(type==='vpart'){const v=obj.v,z=obj.z;if(shooter===player)missionHook('vshot:'+z.toLowerCase(),1);if(z==='HEART'){v.hp-=60;if(v.hp<=0){v.exploded=true;}}else if(z==='HEAD')v.hp-=40;else if(obj.v.driver)shootDriver(v,shooter,weapon);}
+else if(type==='tire'){const v=obj.v,wi=obj.wi;v.tireHp[wi]-=(weapon?weapon.dmg:25);parts(hx,hy,'#e8c56a',7,110,0.35);if(v.tireHp[wi]<=0)popTire(v,wi,shooter);}
+else if(type==='driver')shootDriver(obj,shooter,weapon);
+else if(type==='veh'){damageVeh(obj,weapon?weapon.dmg*0.45:15,shooter);parts(hx,hy,'#fef08a',6,120,0.3);}
+else if(type==='animal'){const dmg=(weapon?weapon.dmg:30)*(fl&&fl.animal===obj?3.5:1);obj.hp-=dmg;gore(hx,hy,dx,dy,6);if(obj.hp<=0){obj.dead=true;blood(obj.x,obj.y,10,true);sfx('flesh_thud');if(shooter===player){harvestSp[obj.species]=(harvestSp[obj.species]||0)+1;missionHook('harv:'+obj.species,1);if(fl&&fl.animal===obj)missionHook('snipe:animal',1);}}}
+else if(type==='cattle'){obj.hp-=(weapon?weapon.dmg:30);obj.spook=3;parts(hx,hy,'#c0392b',6,120,0.4);if(obj.hp<=0){obj.dead=true;harvest.push({name:'Beef Cuts',value:180});showCenterBanner('CATTLE DOWN (+$180 at butcher)',1800);}}
+else if(type==='wall'){parts(hx,hy,'#fef08a',5,110,0.25);sfx('ricochet');if(box&&box.isHydrant)burstHydrant(hydrants[box.hyIdx]);if(box&&box.isPump)explodePump(pumps[box.pIdx],shooter);}}
+function popTire(v,wi,shooter){if(v.poppedTires[wi])return;v.poppedTires[wi]=true;playNoise(0.22,0.38,1600);if(v.driver===player||Math.abs(v.speed)>120)showCenterBanner('WHEEL BROKEN!',1400);if(shooter===player)missionHook('tire',1);}
+function shootDriver(v,shooter,weapon){if(!v.driver||v.driver===player)return;const d=v.driver;if(!v.windshieldBroken){v.windshieldHp-=(weapon?weapon.dmg:25);if(v.windshieldHp<=0){v.windshieldBroken=true;sfx('glass_shatter');parts(v.x,v.y,'#87ceeb',12,140,0.45);}}const m=v.windshieldBroken?1.5:0.55;d.hp-=(weapon?weapon.dmg:30)*m;gore(v.x,v.y,0,1,8);if(d.hp<=0){d.state='dead';d.face='unconscious';v.driverSlumped=true;v.hornTimer=6;v.speed=Math.max(v.speed,200);if(shooter===player){recordKill(d,weapon?weapon.name:'Shot','Head');registerCrime('Vehicular Homicide',v);missionHook('vshot:driver',1);}}}
+function smashCrates(cr){if(!cr||cr.broken)return;cr.broken=true;sfx('crate_smash');parts(cr.x,cr.y,'#92400e',14,120,0.6);if(Math.random()<0.7)spawnCash(cr.x,cr.y,20+Math.floor(Math.random()*45));}
+function melee(att,w){const dx=Math.cos(att.angle),dy=Math.sin(att.angle);att.kickT=0.35;playNoise(0.12,0.22,900);att.anim=w.id==='tomahawk'?'axe':'w';
+for(const cr of crates)if(!cr.broken&&Math.hypot(cr.x-att.x,cr.y-att.y)<w.range+18)smashCrates(cr);
+for(const c of characters){if(c===att)continue;const dist=Math.hypot(c.x-att.x,c.y-att.y);if(dist<w.range+14&&((c.x-att.x)*dx+(c.y-att.y)*dy)/Math.max(1,dist)>0.2){const dm=att===player?meleeBoost:1;
+if(c.state==='fainted'||c.state==='grovel'||c.state==='dead'){c.hp-=w.dmg*dm;if(c.hp<=0){if(att===player)recordKill(c,w.name,'Kick');killChar(c,dx*260*dm,dy*260*dm);}else activateRag(c,dx*260*dm,dy*260*dm);gore(c.x,c.y,dx,dy,8);sfx('flesh_thud');return;}
+applyHit(c,c.x,c.y,att,{...w,dmg:w.dmg*dm},dx,dy);c.x+=dx*14*dm;c.y+=dy*14*dm;return;}}
+for(const a of animals){if(!a.dead&&Math.hypot(a.x-att.x,a.y-att.y)<w.range+12){a.hp-=w.dmg;if(a.hp<=0){a.dead=true;if(att===player){harvestSp[a.species]=(harvestSp[a.species]||0)+1;missionHook('harv:'+a.species,1);}}return;}}
+for(const c of cattle){if(!c.dead&&Math.hypot(c.x-att.x,c.y-att.y)<w.range+16){c.hp-=w.dmg;c.spook=4;if(c.hp<=0){c.dead=true;harvest.push({name:'Beef Cuts',value:180});}}}
+for(const v of vehicles){if(v.def.kind==='horse'&&Math.hypot(v.x-att.x,v.y-att.y)<w.range+18){damageVeh(v,w.dmg*0.6,att);return;}}}
+function spawnProj(kind,x,y,vx,vy,owner){const color=kind==='molotov'?'#f97316':kind==='dynamite'?'#8b0000':kind==='throwknife'?'#cbd5e1':'#6b4423';projectiles.push({kind,x,y,vx,vy,rot:0,color,owner,timer:kind==='dynamite'?2.4:1.3});}
+function triggerExplosion(x,y,radius,dmg,owner,isMolotov=false){const dP=Math.hypot(x-player.x,y-player.y);
+boom(dP);parts(x,y,'#ff4500',32,280,0.85);parts(x,y,'#6b5a45',22,180,1.2);if(isMolotov)activeFires.push({x,y,timer:12});
+for(const c of characters){const d=Math.hypot(c.x-x,c.y-y);if(d<radius&&c.state!=='dead'){const f=1-d/radius,dx=(c.x-x)/Math.max(1,d),dy=(c.y-y)/Math.max(1,d);c.lastAtt=owner?owner.name:'Explosion';c.lastAttRef=owner||null;c.lastAttRole=owner?badge(owner.role):'Hazard';c.lastWeapon=isMolotov?'Fire Bottle':'Dynamite';if(c===player&&cheat.god)continue;c.hp-=(c===player?Math.min(40,dmg*f*0.35):dmg*f);if(c.hp<=0){if(owner===player&&c!==player)recordKill(c,isMolotov?'Fire Bottle':'Dynamite','Blast');if(c!==player&&d<radius*0.5&&!isMolotov)severLimb(c,Math.random()<0.5?'armL':'legR',true);killChar(c,dx*280*f,dy*280*f);}else{activateRag(c,dx*220*f,dy*220*f);faintChar(c,dx*220*f,dy*220*f);}}}
+for(const a of animals){const d=Math.hypot(a.x-x,a.y-y);if(d<radius&&!a.dead){a.hp-=dmg*(1-d/radius);if(a.hp<=0)a.dead=true;}}
+for(const c of cattle){const d=Math.hypot(c.x-x,c.y-y);if(d<radius&&!c.dead){c.hp-=dmg*(1-d/radius);c.spook=6;if(c.hp<=0)c.dead=true;}}
+for(const v of vehicles)if(Math.hypot(v.x-x,v.y-y)<radius)damageVeh(v,dmg*0.85,owner);
+missionHook('blast',1);}
+/* ============================================================
+   8. LAW / BOUNTY / HONOR / POSSE
+   ============================================================ */
+function addWantedPts(p){wantedPts+=p*(1+playerWantedStars*0.7);const need=100+playerWantedStars*90;if(wantedPts>=need&&playerWantedStars<5){playerWantedStars++;wantedPts=Math.max(0,wantedPts-need);lawSightT=22;spawnLaw(playerWantedStars);}}
+function registerCrime(name,pos){if(playerWantedStars===0&&dispatchT===0){const w=characters.find(c=>c!==player&&c.state==='alive'&&!GANG_FACTIONS[c.role]&&Math.hypot(c.x-pos.x,c.y-pos.y)<640);if(!w)return;w.snitchT=5;const delay=maskOn?42:30+Math.random()*10;dispatchT=delay;pendingCrime=name;speakLine('DISPATCH','Female',`Crime Reported: ${name}. Posse en route in ${Math.round(delay)} seconds.`,null,true);}else if(playerWantedStars>0){addWantedPts(40+Math.random()*25);lawSightT=22;}
+honor=Math.max(-100,honor-2);}
+function alertGang(victim,cop){let shouted=false;for(const al of characters){if(al.role==='playerGang'&&al!==victim&&al.state==='alive'&&Math.hypot(al.x-victim.x,al.y-victim.y)<820){al.wanted=Math.max(1,al.wanted);if(!shouted){shouted=true;speakLine(al.name,al.gender,victim===player?"They shootin' at the boss! Light 'em up!":"They shootin' at our brother! Light 'em up!",al,true);}}}}
+function callGangBackup(){if(activeModal)closeAllModals();const sx=Math.max(-WH+120,Math.min(WH-120,player.x+680)),sy=Math.max(-WH+120,Math.min(WH-120,player.y-120));const c=makeVehicle('wagon',sx,sy,Math.atan2(player.y-sy,player.x-sx));c.bodyCol='#3a2412';c.blackCarMission=true;c.aiControl=true;const cnt=2+Math.floor(Math.random()*3);for(let i=0;i<cnt;i++){const al=makeChar({role:'playerGang',x:sx,y:sy,weaponId:['lancaster','henry','cattleman','carbine'][i%4]});seatVeh(al,c,i);}showCenterBanner('GANG RIDERS INBOUND!',2600);speakLine('CAMP','Male','Riders comin\' down the trail right now!',null);}
+function spawnRivalAmbush(){const sx=Math.max(-WH+120,Math.min(WH-120,player.x+620)),sy=Math.max(-WH+120,Math.min(WH-120,player.y+180));const c=makeVehicle('buckboard',sx,sy,Math.atan2(player.y-sy,player.x-sx));c.bodyCol='#4a0404';c.rivalAmbush=true;c.aiControl=true;for(let i=0;i<3;i++){const r=makeChar({role:'oDriscoll',x:sx,y:sy,weaponId:'lancaster'});seatVeh(r,c,i);}showCenterBanner("O'DRISCOLL AMBUSH!",2400);speakLine("O'DRISCOLL",'Male','Ride \'em down! Blast them!',{x:sx,y:sy},true);}
+function callAlliesToHorse(){let n=0;for(const c of characters){if(c.role==='playerGang'&&c.state==='alive'&&Math.hypot(c.x-player.x,c.y-player.y)<560){n++;if(player.vehicle&&!c.vehicle&&!c.enterVeh&&player.vehicle.passengers.length+1<player.vehicle.def.seats)beginEnter(c,player.vehicle,player.vehicle.passengers.length+1);}}showCenterBanner(`Rallied ${n} gang members!`,1800);}
+function summonHorse(){if(activeModal)closeAllModals();const best=vehicles.filter(v=>v.def.kind==='horse'&&!v.driver).sort((a,b)=>Math.hypot(a.x-player.x,a.y-player.y)-Math.hypot(b.x-player.x,b.y-player.y))[0];if(!best){showCenterBanner('No free horse in range. Whistle again later.',1800);return;}sfx('whistle');best.aiControl=true;best.targetX=player.x;best.targetY=player.y;showCenterBanner('HORSE COMING TO YOUR WHISTLE',2000);}
+window.startBountyContract=function(){const t=characters.filter(c=>c.role!=='player'&&c.role!=='lawman'&&c.state==='alive');const pick=t[Math.floor(Math.random()*t.length)];bountyContract={target:pick.id,name:pick.name,reward:150+Math.floor(Math.random()*400)};closeAllModals();const mh=document.getElementById('missionHud');mh.textContent=`BOUNTY: Bring in ${bountyContract.name} ($${bountyContract.reward})`;mh.style.display='block';showCenterBanner(`BOUNTY POSTED: ${bountyContract.name} — $${bountyContract.reward}`,3000);};
+function createCrimeScene(x,y){crimeScenes.push({x,y,timer:150});for(let i=0;i<10;i++){const ang=(i/10)*Math.PI*2;tape.push({x:x+Math.cos(ang)*45,y:y+Math.sin(ang)*45,ang,timer:150});}
+logEvent('Sheriff cordoned off a crime scene');}
+const crimeScenes=[],tape=[];
+let lawCheckT=0,ambushT=140,stratT=0,randomChaseT=45;
+function updateLaw(dt){ambushT-=dt;if(ambushT<=0&&playerKillCount>=2){ambushT=150;if(Math.random()<0.5)spawnRivalAmbush();}
+randomChaseT-=dt;if(randomChaseT<=0){randomChaseT=55;if(vehicles.filter(v=>v.fleeingPolice).length<3){const rx=roadXs[Math.floor(Math.random()*roadXs.length)];const runner=makeVehicle(['wagon','buckboard','cart'][Math.floor(Math.random()*3)],rx,-WH+200,Math.PI/2,'civilian');runner.fleeingPolice=true;const ch=makeVehicle('prisonwagon',rx,-WH+40,Math.PI/2,'lawman');ch.chasingVeh=runner;}}
+if(dispatchT>0){dispatchT-=dt;const ws=document.getElementById('wantedStatus');if(ws)ws.textContent=`POSSE IN ${Math.ceil(dispatchT)}s (${pendingCrime})`;if(dispatchT<=0){playerWantedStars=Math.max(1,playerWantedStars);wantedPts=0;lawSightT=22;spawnLaw(playerWantedStars);}return;}
+if(playerWantedStars>0){lawCheckT-=dt;stratT-=dt;if(stratT<=0){stratT=11;activeLawStrategy=`${pick(LAW_FORMATIONS)} + ${pick(LAW_TACTICS)}`;}
+let seen=false;for(const c of characters){if(c.role==='lawman'&&c.state==='alive'){const d=Math.hypot(c.x-player.x,c.y-player.y);if(d<700&&los(c.x,c.y,player.x,player.y)){seen=true;break;}}}
+const ws=document.getElementById('wantedStatus');if(seen){lawSightT=18+playerWantedStars*2;if(ws)ws.textContent=`★${playerWantedStars} • ${activeLawStrategy}`;}else{lawSightT-=dt;if(ws)ws.textContent=`LOSING POSSE... ${Math.max(0,Math.ceil(lawSightT))}s`;if(lawSightT<=0){const had=playerWantedStars;playerWantedStars=0;wantedPts=0;if(ws)ws.textContent='';showCenterBanner('LOST THE POSSE!',2400);if(had>=2)missionHook('escape',had);}}
+if(lawCheckT<=0){lawCheckT=9;if(characters.filter(c=>c.role==='lawman'&&c.state==='alive').length<3+playerWantedStars*2)spawnLaw(playerWantedStars);if(playerWantedStars>=2&&player.vehicle&&spikeStrips.length<4&&Math.random()<0.4)spikeStrips.push({x:player.x+Math.cos(player.vehicle.angle)*420,y:player.y+Math.sin(player.vehicle.angle)*420,angle:player.vehicle.angle+Math.PI/2});}}
+else{const ws=document.getElementById('wantedStatus');if(ws)ws.textContent='';}
+const bd=document.getElementById('bountyDisplay');if(bd)bd.textContent=`BOUNTY $${playerWantedStars*150}`;}
+function spawnLaw(stars){const a=Math.random()*Math.PI*2;const sx=Math.max(-WH+120,Math.min(WH-120,player.x+Math.cos(a)*900)),sy=Math.max(-WH+120,Math.min(WH-120,player.y+Math.sin(a)*900));
+const cnt=Math.min(5,1+Math.floor(stars));for(let i=0;i<cnt;i++){const wId=stars>=4&&i===0?'buffalo':stars>=3?'carbine':stars>=2?'henry':'cattleman';const cop=makeChar({role:'lawman',x:sx+(Math.random()-0.5)*60,y:sy+(Math.random()-0.5)*60,weaponId:wId});if(stars>=4&&i===0)cop.lawType='US Marshal';}
+if(stars>=4){const h=makeHorse('mustang',sx+80,sy+80,0,false);const drv=makeChar({role:'lawman',x:sx+80,y:sy+80,weaponId:'cattleman'});seatVeh(drv,h,0);h.aiControl=true;}
+if(stars>=5&&Math.random()<0.4){const w=makeVehicle('prisonwagon',sx-200,sy,Math.atan2(player.y-sy,player.x-sx),'lawman');w.aiControl=true;}
+logEvent(`Posse of ${cnt} riding in`);}
+function hostageLawResponse(cop){if(!player||!player.hostage)return;const h=player.hostage;const roll=Math.floor(Math.random()*10);
+switch(roll){
+case 0:speakLine(cop.name,cop.gender,"Drop him or I drop him!",cop,true);trace(cop.x,cop.y,(h.x-cop.x)/Math.max(1,Math.hypot(h.x
